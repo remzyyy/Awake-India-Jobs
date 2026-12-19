@@ -1,0 +1,143 @@
+.seeker-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.seeker-wrap {
+  width: min(1120px, calc(100% - 40px));
+  margin-inline: auto;
+}
+
+.seeker-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.seeker-nav, .seeker-nav nav, .seeker-footer, .seeker-footer nav, .seeker-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.seeker-nav, .seeker-footer {
+  justify-content: space-between;
+  padding-block: 16px;
+}
+
+.seeker-nav nav > a:not(.btn) {
+  color: var(--text);
+}
+
+.seeker-landing {
+  padding-block: clamp(28px, 6vw, 68px) 40px;
+}
+
+.seeker-hero {
+  border-radius: 24px;
+  background: linear-gradient(135deg, #f8fbfc, #d6edf0);
+  color: var(--text);
+  padding: clamp(28px, 6vw, 72px) clamp(14px, 4vw, 48px);
+  text-align: center;
+}
+
+[data-theme="dark"] .seeker-hero {
+  background: linear-gradient(135deg, #0c1c29, #103942);
+}
+
+.seeker-hero h1 {
+  color: inherit;
+  font-size: clamp(2rem, 5vw, 3.9rem);
+  line-height: 1.08;
+  letter-spacing: -.04em;
+}
+
+.seeker-hero p {
+  color: var(--muted);
+  margin: 14px auto 24px;
+  max-width: 48ch;
+}
+
+.seeker-hero .seeker-search {
+  color: var(--text);
+  max-width: 840px;
+}
+
+.seeker-hero .btn.seeker-start:not(.secondary) {
+  margin-top: 24px;
+  background: #f2a33a;
+  color: #192b35;
+}
+
+.seeker-hero .btn.seeker-start:not(.secondary):hover {
+  background: #ffc46c;
+}
+
+.seeker-quick {
+  justify-content: center;
+  padding-block: 24px 0;
+}
+
+.seeker-footer {
+  border-top: 1px solid var(--border);
+  margin-top: auto;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.seeker-auth {
+  width: min(480px, calc(100% - 32px));
+  margin-inline: auto;
+  padding-block: clamp(26px, 6vw, 72px);
+}
+
+.seeker-auth-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.seeker-auth-card {
+  padding: clamp(20px, 5vw, 34px);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  background: var(--surface);
+}
+
+.seeker-auth-card h1 {
+  font-size: clamp(1.45rem, 4vw, 1.85rem);
+}
+
+.seeker-auth > a:last-child {
+  display: block;
+  text-align: center;
+  margin-top: 20px;
+  font-size: .875rem;
+}
+
+.seeker-email-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.seeker-email-form input {
+  min-height: 46px;
+}
+
+.seeker-email-form .btn {
+  margin-top: 8px;
+}
+
+.seeker-auth-links {
+  display: flex;
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin-bottom: 0;
+}

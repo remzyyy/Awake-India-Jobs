@@ -1,0 +1,36 @@
+/* Accessibility page. Classes start with ax- ; the Terms/Privacy tabs reuse .legal-tabs from styles.css */
+.ax { max-width: 1120px; margin: 0 auto; font-family: Figtree, "Noto Sans", system-ui, sans-serif; color: var(--text); }
+.ax h1, .ax h2, .ax h3 { font-family: Figtree, "Noto Sans", system-ui, sans-serif; letter-spacing: -.015em; }
+.ax p, .ax li { font-size: 1.05rem; line-height: 1.7; }
+.ax ul { padding-left: 22px; } .ax li { margin: 7px 0; }
+
+.ax-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 56px; align-items: center; padding: 44px 0 56px; border-bottom: 1px solid var(--border); }
+.ax-hero h1 { font-size: clamp(2.1rem, 4.2vw, 3.3rem); line-height: 1.08; margin: 0 0 22px; max-width: 16ch; }
+.ax-hero p { color: var(--muted); max-width: 56ch; margin: 0 0 14px; }
+.ax-updated { font-size: .9rem !important; }
+.ax-hero-pic { position: relative; }
+.ax-hero-pic::before { content: ""; position: absolute; inset: 22px -18px -18px 22px; border-radius: 32px; background: linear-gradient(140deg, #0b7f91, #6d5bd0 60%, #f2a33a); }
+.ax-hero-pic img { position: relative; display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 32px; box-shadow: 0 30px 60px -30px rgba(14,42,59,.5); }
+
+.ax-body { padding: 20px 0 10px; }
+.ax-lead { max-width: 760px; padding: 36px 0; }
+.ax-lead h2, .ax-row h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin: 0 0 14px; }
+.ax-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 56px; align-items: center; padding: 44px 0; border-top: 1px solid var(--border); }
+.ax-row.flip .ax-text { order: 2; }
+.ax-row h3 { font-size: 1.2rem; margin: 22px 0 6px; }
+.ax-ill { display: block; width: 100%; height: auto; border-radius: 28px; box-shadow: 0 24px 50px -30px rgba(14,42,59,.45); }
+.ax-tagline { font-family: Figtree, sans-serif; font-weight: 700; font-size: 1.35rem !important; color: var(--primary); margin-top: 18px; }
+.ax-cta { display: inline-flex; align-items: center; margin-top: 10px; padding: 13px 26px; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 1.02rem; }
+.ax-cta:hover { background: var(--primary-hover); text-decoration: none; }
+.ax-help { margin: 36px 0 10px; padding: 44px 40px; border-radius: 28px; background: var(--surface-2); border: 1px solid var(--border); text-align: center; }
+.ax-help h2 { font-size: 2rem; margin: 0 0 6px; }
+.ax-help p { color: var(--muted); margin: 0 0 18px; }
+.ax-help-links { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
+.ax-contact { font-size: .95rem !important; margin: 0 !important; }
+
+@media (max-width: 860px) {
+  .ax-hero, .ax-row { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .ax-row.flip .ax-text { order: 0; }
+  .ax-hero-pic { max-width: 420px; }
+  .ax-help { padding: 30px 20px; }
+}

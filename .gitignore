@@ -1,0 +1,13 @@
+node_modules
+dist
+.venv
+__pycache__
+*.db
+backend/uploads/*
+.env
+
+*.db-shm
+*.db-wal
+.pytest_cache
+.env.*
+!.env.example

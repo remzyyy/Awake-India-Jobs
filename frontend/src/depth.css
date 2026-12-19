@@ -1,0 +1,155 @@
+/* Depth layer for every inner page, in the same language as the home page (home-hifi.css).
+   One rule: what you click or read is raised (cards, buttons, tiles); what you type into or what holds other things is
+   pressed in (inputs, Kanban columns, search bars). Loaded after styles.css; remove the import in main.jsx to switch it off. */
+
+:root {
+  --ink: #0e2a3b; --teal-deep: #075f6d; --saffron: #f2a33a;
+  --bg: #eef3f5;
+  --hi: rgba(255,255,255,.9);                         /* the lit top edge of a raised surface */
+  --e1: 0 1px 0 var(--hi) inset, 0 1px 2px rgba(14,42,59,.07), 0 8px 22px -14px rgba(14,42,59,.30);
+  --e2: 0 1px 0 var(--hi) inset, 0 2px 4px rgba(14,42,59,.06), 0 22px 40px -22px rgba(14,42,59,.42);
+  --e3: 0 1px 0 var(--hi) inset, 0 4px 10px rgba(14,42,59,.08), 0 34px 70px -28px rgba(14,42,59,.55);
+  --well: inset 0 2px 4px rgba(14,42,59,.08), inset 0 0 0 1px rgba(14,42,59,.05);
+  --shadow: var(--e1);
+  --radius: 14px;
+}
+[data-theme="dark"] {
+  --bg: #0c141d; --hi: rgba(255,255,255,.06);
+  --e1: 0 1px 0 var(--hi) inset, 0 1px 2px rgba(0,0,0,.5), 0 10px 24px -14px rgba(0,0,0,.7);
+  --e2: 0 1px 0 var(--hi) inset, 0 2px 4px rgba(0,0,0,.5), 0 24px 44px -22px rgba(0,0,0,.85);
+  --e3: 0 1px 0 var(--hi) inset, 0 4px 10px rgba(0,0,0,.5), 0 36px 70px -28px rgba(0,0,0,.9);
+  --well: inset 0 2px 5px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.04);
+  --teal-deep: #138a9b;
+}
+
+/* ---------- page: soft light from the top left, like the home hero ---------- */
+body {
+  background:
+    radial-gradient(900px 420px at 12% -120px, color-mix(in srgb, var(--primary) 10%, transparent), transparent 70%),
+    radial-gradient(700px 380px at 100% 0, color-mix(in srgb, var(--saffron) 6%, transparent), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+h1, h2, h3, .stat, .logo { font-family: Figtree, "Noto Sans", system-ui, sans-serif; }
+h1 { letter-spacing: -.02em; font-weight: 700; } h2 { letter-spacing: -.012em; }
+.container > h1:first-child, .container > .spread:first-child h1 { font-size: clamp(1.6rem, 2.4vw, 2rem); margin-bottom: 14px; }
+
+/* ---------- top bar: frosted glass that floats over the page ---------- */
+.nav {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom-color: color-mix(in srgb, var(--border) 70%, transparent);
+  box-shadow: 0 10px 30px -24px rgba(14,42,59,.5);
+}
+/* long menus (candidate) stay on one line and scroll sideways instead of wrapping out of the bar */
+.nav-links { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+.nav-links::-webkit-scrollbar { display: none; }
+.nav-links { gap: 2px; }
+.nav-links a { white-space: nowrap; flex: none; padding: 6px 9px; }
+@media (max-width: 1400px) { .nav-links a { padding: 6px 7px; font-size: .9rem; } .nav-in { gap: 10px; } }
+.logo i { box-shadow: 0 2px 0 var(--teal-deep), 0 6px 12px -6px var(--primary); }
+
+/* ---------- raised: cards ---------- */
+.card { border-color: color-mix(in srgb, var(--border) 75%, transparent); box-shadow: var(--e1); }
+/* the old ".card + .card" gap was meant for stacked cards only; inside grids and rows it pushed every card after the first down */
+.grid > .card + .card, .row > .card + .card, .layout-2 > .card + .card, .split > .card + .card, .as-subjects > * + *, .as-roles > * + * { margin-top: 0; }
+.grid > .card, .row > .card { align-self: stretch; }
+
+/* job cards lift a little when pointed at; the open one floats highest */
+.job.selectable { transition: box-shadow .18s, transform .18s, border-color .18s; }
+.job.selectable:hover { box-shadow: var(--e2); transform: translateY(-2px); }
+.job.selected { box-shadow: var(--e3), 0 0 0 1px var(--primary); transform: translateY(-2px); }
+.split-detail { box-shadow: var(--e2); }
+.job .logo-box { background: linear-gradient(160deg, var(--primary-soft), color-mix(in srgb, var(--primary) 22%, var(--surface))); box-shadow: 0 1px 0 var(--hi) inset, 0 2px 0 color-mix(in srgb, var(--primary) 30%, transparent); }
+
+/* ---------- raised: buttons are keys with a bottom edge, and press down when clicked ---------- */
+.btn { border-radius: 11px; transition: transform .08s, box-shadow .08s, background .15s; }
+.btn:not(.secondary):not(.ghost):not(.danger) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, #fff), var(--primary));
+  box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 3px 0 var(--teal-deep), 0 8px 16px -8px var(--primary);
+}
+.btn:not(.secondary):not(.ghost):not(.danger):hover { background: linear-gradient(180deg, var(--primary), var(--primary-hover)); }
+.btn.secondary { box-shadow: 0 1px 0 var(--hi) inset, 0 2px 0 var(--border), 0 6px 12px -10px rgba(14,42,59,.4); }
+.btn.danger { box-shadow: 0 3px 0 color-mix(in srgb, var(--danger) 70%, #000); }
+.btn:not(.ghost):not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--teal-deep); }
+.btn.secondary:not(:disabled):active { box-shadow: 0 0 0 var(--border); }
+.btn.sm { border-radius: 9px; }
+.btn.ghost { box-shadow: none; }
+.btn:disabled { box-shadow: none; transform: none; }
+
+/* ---------- pressed in: fields, search bars, tab rails ---------- */
+/* :where() keeps this at plain "input" strength, so page rules such as the home search field still win */
+input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])), select, textarea {
+  border-radius: 11px; box-shadow: var(--well); background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+  transition: box-shadow .15s, border-color .15s, background .15s;
+}
+input:where(:not([type="checkbox"], [type="radio"])):focus, select:focus, textarea:focus { background: var(--surface); border-color: var(--primary); box-shadow: var(--well), 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); outline: none; }
+.searchbar, .hero .search { box-shadow: var(--e2); }
+/* fields that sit inside a bar (the bar is the well) stay flat */
+.searchbar input, .searchbar select, .hero .search input, .hero .search select, .hx-field input, .hx input { box-shadow: none; background: transparent; }
+.hx-field input:focus { box-shadow: none; }
+.pill-select { box-shadow: 0 1px 0 var(--hi) inset, 0 2px 0 var(--border); }
+.tabs button { border-radius: 9px 9px 0 0; }
+.tabs button.on { background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--primary) 7%, transparent)); }
+
+/* ---------- the one bold thing: number tiles are blocks with a teal side ---------- */
+.card:has(> .stat) {
+  position: relative; overflow: visible; border-top: 3px solid var(--primary);
+  background: linear-gradient(165deg, var(--surface) 55%, color-mix(in srgb, var(--primary-soft) 70%, var(--surface)));
+  box-shadow: 0 1px 0 var(--hi) inset, 6px 6px 0 -1px color-mix(in srgb, var(--primary) 26%, var(--surface)),
+              6px 6px 0 0 color-mix(in srgb, var(--primary) 40%, transparent), 0 26px 40px -26px rgba(14,42,59,.55);
+  transform: perspective(900px) rotateX(4deg); transform-origin: 50% 100%;
+  transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s;
+}
+.card:has(> .stat):hover { transform: perspective(900px) rotateX(0) translateY(-3px); }
+.card:has(> .stat) .stat { font-size: 2rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; margin-top: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .card:has(> .stat) .stat { color: var(--text); }
+.grid.g3:has(> .card > .stat) { gap: 22px 18px; padding: 0 8px 8px 0; }
+
+/* bar charts read as solid bars, not flat strips */
+.bar { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 80%, #fff), var(--primary)); box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 2px 0 var(--teal-deep); border-radius: 7px; }
+.meter { box-shadow: var(--well); } .meter > div { box-shadow: 0 1px 0 rgba(255,255,255,.35) inset; }
+
+/* ---------- pressed in: Kanban columns are trays, the applicant cards rest on top ---------- */
+.col { background: color-mix(in srgb, var(--surface-2) 80%, var(--bg)); box-shadow: var(--well); border-radius: 16px; }
+.kcard { border-radius: 12px; box-shadow: var(--e1); transition: box-shadow .15s, transform .15s; }
+.kcard:hover { box-shadow: var(--e2); transform: translateY(-1px); }
+.kcard:active { cursor: grabbing; box-shadow: var(--e3); transform: rotate(-1.2deg) scale(1.02); }
+
+/* ---------- tables sit in their card like a sheet ---------- */
+th { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+tbody tr { transition: background .12s; } tbody tr:hover { background: color-mix(in srgb, var(--primary-soft) 45%, transparent); }
+
+/* ---------- floating layers ---------- */
+.menu, .chat { box-shadow: var(--e3); border-radius: 16px; }
+.toast { box-shadow: var(--e3); border-radius: 12px; }
+.chat-fab { box-shadow: 0 3px 0 var(--teal-deep), 0 16px 30px -12px var(--primary); }
+.chat-fab:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--teal-deep); }
+
+/* chips and status pills get a hairline of depth so they read as labels on the card, not printed text */
+.chip, .tag, .match { box-shadow: 0 1px 0 var(--hi) inset; }
+.alert { border-radius: 12px; box-shadow: 0 1px 0 var(--hi) inset; }
+
+/* assessments: choice tiles behave like the cards */
+.as-role, .as-subject { border-width: 1px; box-shadow: var(--e1); transition: box-shadow .18s, transform .18s, border-color .18s; }
+.as-role:hover, .as-subject:hover { box-shadow: var(--e2); transform: translateY(-2px); }
+.as-role.on, .as-subject.on { box-shadow: var(--e2), 0 0 0 2px var(--primary) inset; }
+.as-step span { box-shadow: 0 2px 0 var(--teal-deep); }
+.as-opt { box-shadow: var(--e1); transition: box-shadow .12s, transform .12s; }
+.as-opt.on { box-shadow: var(--well); transform: translateY(1px); }
+
+/* profile photo sits on a plinth */
+.p-avatar { box-shadow: 0 0 0 5px var(--surface), 0 18px 30px -16px rgba(14,42,59,.6); }
+
+@media (max-width: 700px) {
+  /* phone: logo and icons on the first line, the menu as its own scrolling row underneath */
+  .nav-right { margin-left: auto; }
+  .nav-links { order: 3; flex: 1 1 100%; }
+  .grid.g3:has(> .card > .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+  .card:has(> .stat) .stat { font-size: 1.55rem; }
+  .card:has(> .stat) { transform: none; }
+  .card:has(> .stat):hover { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card:has(> .stat), .card:has(> .stat):hover, .job.selected, .job.selectable:hover, .kcard:active { transform: none; }
+}
