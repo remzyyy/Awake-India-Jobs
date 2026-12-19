@@ -89,3 +89,14 @@ docker compose up --build
 Open http://localhost:8080. This starts three containers: PostgreSQL 16, the FastAPI backend and the React frontend (nginx). Demo data is created on first start. Stop with `docker compose down` (add `-v` to also delete the database).
 Razorpay keys can be set at any time from Admin panel > Payments, no restart needed.
 Without Docker the backend uses SQLite (`awake.db`) unless `DATABASE_URL` is set.
+
+
+
+
+## Completed by-
+```bash
+Rameez Siddiqui
+Gmail - rameezsid1234@gmail.com
+PHONE - 7428842647
+IIIT BHUBANESWAR
+```
