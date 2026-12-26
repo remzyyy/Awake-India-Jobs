@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import ai, assessment_fit as fit
 from app.assessment_bank import QUESTIONS, ROLE_BY_ID, ROLES, SUBJECTS, subject_question_ids
+from app.certificate import build_certificate
 from app.core import get_db, require_role, settings
 from app.models import Application, AssessmentAttempt, CandidateProfile, Job, SavedJob, User
 from app.services import jskills, notify
@@ -432,103 +433,28 @@ def pdf_safe(s: str) -> str:
     return (s or "").encode("latin-1", "replace").decode("latin-1").replace("?", "").strip() or "Candidate"
 
 
-def certificate_pdf(name: str, role: str, subject: str, pct: int, grade: str, when: datetime, code: str) -> bytes:
-    from reportlab.lib.colors import HexColor
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.pdfgen import canvas
-
-    teal, ink, muted, gold = HexColor("#0b7f91"), HexColor("#17202b"), HexColor("#5d6b79"), HexColor("#b8860b")
-    w, h = landscape(A4)
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(w, h))
-    c.setTitle(f"Certificate - {subject} - {name}")
-    c.setAuthor("Awake India Jobs")
-    # frame
-    c.setFillColor(HexColor("#f4fbfc"))
-    c.rect(0, 0, w, h, stroke=0, fill=1)
-    c.setStrokeColor(teal)
-    c.setLineWidth(6)
-    c.rect(22, 22, w - 44, h - 44)
-    c.setStrokeColor(gold)
-    c.setLineWidth(1.2)
-    c.rect(34, 34, w - 68, h - 68)
-    # header band
-    c.setFillColor(teal)
-    c.rect(34, h - 112, w - 68, 78, stroke=0, fill=1)
-    c.setFillColor(HexColor("#ffffff"))
-    c.setFont("Helvetica-Bold", 20)
-    c.drawCentredString(w / 2, h - 70, "AWAKE INDIA JOB PORTAL")
-    c.setFont("Helvetica", 11)
-    c.drawCentredString(w / 2, h - 92, "Role-based Skill Assessment")
-
-    def fit(text, font, size, max_w, min_size=14):
-        while size > min_size and c.stringWidth(text, font, size) > max_w:
-            size -= 1
-        return size
-
-    y = h - 170
-    c.setFillColor(ink)
-    c.setFont("Times-Bold", 38)
-    c.drawCentredString(w / 2, y, "Certificate of Achievement")
-    y -= 40
-    c.setFillColor(muted)
-    c.setFont("Helvetica", 13)
-    c.drawCentredString(w / 2, y, "This is to certify that")
-    y -= 46
-    c.setFillColor(teal)
-    size = fit(name, "Times-BoldItalic", 34, w - 200)
-    c.setFont("Times-BoldItalic", size)
-    c.drawCentredString(w / 2, y, name)
-    c.setStrokeColor(gold)
-    c.setLineWidth(1)
-    c.line(w / 2 - 210, y - 10, w / 2 + 210, y - 10)
-    y -= 40
-    c.setFillColor(ink)
-    c.setFont("Helvetica", 13)
-    c.drawCentredString(w / 2, y, "has successfully passed the")
-    y -= 26
-    line = f"{subject} assessment"
-    c.setFont("Helvetica-Bold", fit(line, "Helvetica-Bold", 20, w - 200))
-    c.drawCentredString(w / 2, y, line)
-    y -= 24
-    c.setFont("Helvetica", 13)
-    c.drawCentredString(w / 2, y, "for the role of")
-    y -= 26
-    c.setFont("Helvetica-Bold", fit(role, "Helvetica-Bold", 20, w - 200))
-    c.drawCentredString(w / 2, y, role)
-    y -= 30
-    c.setFillColor(teal)
-    c.setFont("Helvetica-Bold", 15)
-    c.drawCentredString(w / 2, y, f"Score: {pct}%   |   Grade: {grade}")
-    # footer
-    c.setFillColor(ink)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(70, 92, "Date of issue")
-    c.drawRightString(w - 70, 92, "Certificate ID")
-    c.setFont("Helvetica", 11)
-    c.drawString(70, 76, when.strftime("%d %B %Y"))
-    c.drawRightString(w - 70, 76, code)
-    c.setFillColor(muted)
-    c.setFont("Helvetica", 9)
-    verify = f"{settings.PUBLIC_URL.rstrip('/')}/certificate/{code}"
-    c.drawCentredString(w / 2, 84, f"Verify this certificate at {verify}")
-    c.drawCentredString(w / 2, 70, "This certificate confirms an online multiple-choice skill assessment score. It is not an academic degree.")
-    c.showPage()
-    c.save()
-    return buf.getvalue()
-
-
 @router.get("/{attempt_id}/certificate")
 def certificate(attempt_id: int, user: User = Depends(cand), db: Session = Depends(get_db)):
     a = mine(db, user, attempt_id)
     if not a.cert_code:
         raise HTTPException(403, f"Score {PASS_PERCENT}% or more to get the certificate. Practise your weak topics and try again.")
     n = names(a)
-    pdf = certificate_pdf(pdf_safe(user.name or user.email.split("@")[0]), pdf_safe(n["role_name"]), pdf_safe(n["subject_name"]), a.percent,
-                          grade_of(a.percent), a.submitted_at or datetime.utcnow(), a.cert_code)
+    r = result(attempt_id, user, db)  # topic breakdown and time taken
+    base = db.query(AssessmentAttempt).filter(AssessmentAttempt.status == "submitted", AssessmentAttempt.role == a.role,
+                                              AssessmentAttempt.subject == a.subject, AssessmentAttempt.id != a.id)
+    others = base.count()
+    better = None
+    if others >= 20:  # a ranking from a handful of people would mean nothing
+        pct = round(100 * base.filter(AssessmentAttempt.percent < a.percent).count() / others)
+        better = pct if pct >= 50 else None
+    pdf = build_certificate(
+        name=pdf_safe(user.name or user.email.split("@")[0]), role=pdf_safe(n["role_name"]), subject=pdf_safe(n["subject_name"]),
+        pct=a.percent, grade=grade_of(a.percent), when=a.submitted_at or datetime.utcnow(), code=a.cert_code,
+        verify_url=f"{settings.PUBLIC_URL.rstrip('/')}/certificate/{a.cert_code}",
+        topics=[{"topic": pdf_safe(t["topic"]), "percent": t["percent"]} for t in r["topics"]],
+        correct=a.score, total=a.total, seconds=r["time_taken_seconds"], better_than=better)
     fname = "".join(ch for ch in f"Certificate_{n['subject_name']}_{n['role_name']}".replace(" ", "_") if ch.isalnum() or ch in "_-")
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'})
-
 
 @router.get("/verify/{code}")
 def verify(code: str, db: Session = Depends(get_db)):
