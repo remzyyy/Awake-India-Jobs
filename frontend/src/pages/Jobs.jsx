@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, useFetch } from '../api'
 import CITIES from '../data/india_locations.json'
@@ -19,6 +19,9 @@ export default function Jobs() {
   const set = (k, v) => { const n = new URLSearchParams(sp); if (v === '' || v == null) n.delete(k); else n.set(k, v); if (k !== 'page') n.delete('page'); setSp(n, { replace: true }) }
   const [q, setQ] = useState(g('q'))
   const [loc, setLoc] = useState(g('location'))
+  const keyword = g('q')
+  const location = g('location')
+  useEffect(() => { setQ(keyword); setLoc(location) }, [keyword, location])
   const [more, setMore] = useState(false)
   const { data, error, loading, reload } = useFetch('/jobs?' + sp.toString() + (sp.get('per_page') ? '' : '&per_page=10'))
   const submit = (e) => { e.preventDefault(); const n = new URLSearchParams(sp); q ? n.set('q', q) : n.delete('q'); loc ? n.set('location', loc) : n.delete('location'); n.delete('page'); setSp(n, { replace: true }) }

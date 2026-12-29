@@ -15,3 +15,5 @@ pillow
 webauthn>=2.0,<4
 reportlab
 psycopg2-binary
+
+websockets>=14

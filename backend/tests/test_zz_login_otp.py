@@ -77,3 +77,35 @@ def test_first_login_after_reset_skips_otp_once(c):
     assert "token" in first and not first.get("otp_required")
     # later logins ask for the code again
     assert c.post("/api/auth/login", json={"email": "afterreset@example.com", "password": "Fresh12345"}).json()["otp_required"]
+
+
+def test_logout_requires_fresh_otp_for_both_roles(c):
+    from app.models import OtpCode
+    for role in ("candidate", "recruiter"):
+        email = "logout-" + role + "@example.com"
+        credentials = {"email": email, "password": "Password123"}
+        h = new_candidate(c, email)
+        if role == "recruiter":
+            from app.models import User
+            with SessionLocal() as db:
+                db.query(User).filter_by(email=email).update({"role": role})
+                db.commit()
+        assert c.post("/api/auth/logout", headers=h).status_code == 200
+        assert c.get("/api/auth/me", headers=h).status_code == 401
+        first = c.post("/api/auth/login", json=credentials).json()
+        assert first["otp_required"] and "token" not in first and "dev_code" not in first
+        assert first["channels"] == ["email"]
+        resend = c.post("/api/auth/otp/request", json={"email": email}).json()
+        assert "dev_code" not in resend
+        with SessionLocal() as db:
+            rows = db.query(OtpCode).filter_by(email=email, purpose="login").order_by(OtpCode.id.desc()).all()
+            assert len(rows) == 2 and rows[1].used
+            code = rows[0].code
+        bad = "111111" if code != "111111" else "000000"
+        assert c.post("/api/auth/otp/verify", json={"email":email, "code":bad}).status_code == 401
+        payload = {"email":email, "code":code}
+        auth = c.post("/api/auth/otp/verify", json=payload).json()
+        assert auth["user"]["role"] == role
+        assert c.post("/api/auth/otp/verify", json=payload).status_code == 401
+        assert c.get("/api/auth/me", headers={"Authorization":"Bearer " + auth["token"]}).status_code == 200
+        assert c.get("/api/auth/me", headers=h).status_code == 401

@@ -15,8 +15,17 @@ export function Recommended() {
   )
 }
 
-const STAGES = ['Applied', 'Viewed', 'Shortlisted', 'Interview', 'Offer']
+const STAGES = ['Applied', 'Viewed', 'Shortlisted', 'Interview', 'Selected', 'Offer']
 export function Applications() {
+  const placements = useFetch('/placements')
+  async function report(id) {
+    if (!window.confirm('Report an offer received outside Awake India? The employer and admin will be notified.')) return
+    try {
+      await api('/placements/'+id+'/status',{method:'POST',body:{status:'offered'}})
+      placements.reload()
+      toast('Offer reported. Open Offers & joining to confirm your status.')
+    } catch (e) { toast(e.message) }
+  }
   const { data, error, loading, reload } = useFetch('/applications')
   async function withdraw(id) {
     if (!confirm('Withdraw this application?')) return
@@ -29,7 +38,7 @@ export function Applications() {
   }
   return (
     <>
-      <h1>My applications</h1>
+      <div className="spread"><h1>My applications</h1><Link className="btn" to="/placements">Offers & joining</Link></div>
       {drafts.data?.length > 0 && (
         <section aria-label="Drafts">
           <h2>Drafts</h2>
@@ -57,7 +66,10 @@ export function Applications() {
                 {a.feedback && <div className="small">💡 {a.feedback}</div>}</div>)}
             {a.referred && <div className="small"><span className="chip info">Referral attached</span></div>}
             <details className="small muted"><summary>History</summary>{a.history.map((h, i) => <div key={i}>{h.status} · {fmtDate(h.at)}</div>)}</details>
-            {['Applied', 'Viewed'].includes(a.status) && <button className="btn ghost sm" onClick={() => withdraw(a.id)}>Withdraw</button>}
+            {placements.data?.records.some(p=>p.id===a.id) ?
+              <Link className="btn sm secondary" to={'/placements?application='+a.id}>Offer, joining & feedback</Link> :
+              <><button className="btn sm secondary" onClick={()=>report(a.id)}>Report an outside offer</button>
+              {['Applied', 'Viewed'].includes(a.status) && <button className="btn ghost sm" onClick={() => withdraw(a.id)}>Withdraw</button>}</>}
           </div>
         )
       })}

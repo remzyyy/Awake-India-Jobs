@@ -35,6 +35,7 @@ const Sponsor = page(() => import('./pages/Sponsor'), 'Sponsor')
 const Pipeline = page(() => import('./pages/Pipeline'))
 const Candidates = page(() => import('./pages/Candidates'))
 const Admin = page(() => import('./pages/Admin'))
+import Placements, { PlacementCheck } from './pages/Placements'
 const Companies = page(() => import('./pages/Companies'), 'Companies')
 const CompanyDetail = page(() => import('./pages/Companies'), 'CompanyDetail')
 const Salaries = page(() => import('./pages/Extras'), 'Salaries')
@@ -50,6 +51,8 @@ const AssessmentResult = page(() => import('./pages/Assessments'), 'AssessmentRe
 const Assessments = page(() => import('./pages/Assessments'), 'Assessments')
 const AssessmentTake = page(() => import('./pages/Assessments'), 'AssessmentTake')
 const CertificateVerify = page(() => import('./pages/Assessments'), 'CertificateVerify')
+const MockInterviews = page(() => import('./pages/MockInterview'), 'MockInterviews')
+const MockInterviewSession = page(() => import('./pages/MockInterview'), 'MockInterviewSession')
 const Legal = page(() => import('./pages/Legal'))
 const Accessibility = page(() => import('./pages/Accessibility'))
 const HelpAllTopics = page(() => import('./pages/Help'), 'HelpAllTopics')
@@ -70,7 +73,7 @@ function Guard({ roles, children }) {
   const { user, ready } = useAuth()
   const loc = useLocation()
   if (!ready) return <Skeleton />
-  if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />
+  if (!user) return <Navigate to="/login" state={{ from: loc.pathname + loc.search }} replace />
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />
   return children
 }
@@ -93,6 +96,8 @@ createRoot(document.getElementById('root')).render(
           <Route path="/job-seekers/register" element={<React.Suspense fallback={<Skeleton />}><JobSeekerRegister /></React.Suspense>} />
           <Route element={<Layout />}>
             <Route path="/" element={<Home />} />
+            <Route path="/placements" element={g(['candidate','admin','recruiter'], <Placements />)} />
+            <Route path="/placement-check/:code" element={<PlacementCheck />} />
             <Route path="/login" element={<Login />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -130,6 +135,8 @@ createRoot(document.getElementById('root')).render(
             <Route path="/assessments" element={g(C, <Assessments />)} />
             <Route path="/assessments/:id" element={g(C, <AssessmentTake />)} />
             <Route path="/assessments/:id/result" element={g(C, <AssessmentResult />)} />
+            <Route path="/mock-interview" element={g(C, <MockInterviews />)} />
+            <Route path="/mock-interview/:id" element={g(C, <MockInterviewSession />)} />
             <Route path="/certificate/:code" element={<CertificateVerify />} />
             <Route path="/notifications" element={g(null, <Notifications />)} />
             <Route path="/messages" element={g(null, <Messages />)} />

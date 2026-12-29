@@ -117,7 +117,7 @@ function Privacy() {
   }
   async function del() {
     if (!confirm('This permanently deletes your account, resumes, applications and messages. Continue?')) return
-    try { await api('/candidate/me', { method: 'DELETE' }); signOut(); nav('/') } catch (e) { toast(e.message) }
+    try { await api('/candidate/me', { method: 'DELETE' }); await signOut({deleted:true}); nav('/') } catch (e) { toast(e.message) }
   }
   const add = () => { const c = company.trim(); if (c && !data.blocked_companies.includes(c)) save({ blocked_companies: [...data.blocked_companies, c] }, 'Company hidden from'); setCompany('') }
   return (
@@ -161,7 +161,7 @@ function WhatsApp() {
       <h3>💬 WhatsApp</h3>
       <p className="muted small">Get job alerts, status changes and interview reminders on WhatsApp, and apply by sending a message.</p>
       <div className="row nogrow" style={{ flexWrap: 'nowrap' }}><input value={ph} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile number" inputMode="tel" aria-label="Mobile number" maxLength={20} /><button className="btn secondary" onClick={() => save(data.whatsapp_opt_in)}>Save number</button></div>
-      <Toggle label="Send me updates on WhatsApp" hint="Status changes, interview invites and reminders, job alerts. Reply STOP any time." checked={data.whatsapp_opt_in} onChange={save} />
+      <Toggle label="Send me updates on WhatsApp" hint="Job alerts, interviews, application status, offers, joining reminders, feedback requests and private message alerts. Reply STOP any time." checked={data.whatsapp_opt_in} onChange={save} />
       <p className="small muted">Commands: <code>JOBS python pune</code>, <code>APPLY 12</code>, <code>STATUS</code>, <code>STOP</code>.{meta?.whatsapp_number ? ` Message us on +${meta.whatsapp_number}.` : ' Real WhatsApp delivery needs a WhatsApp Business account (set in backend/.env). Until then you can try the commands below.'}</p>
       {meta?.dev && (
         <div className="wa">

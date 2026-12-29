@@ -160,7 +160,7 @@ def llm_questions(job_title: str, jd_text: str, cv_text: str, skills: list, n: i
         return []
     data = ai._llm_json(
         "You write fair multiple-choice skill-test questions for job candidates. Return JSON {\"questions\": [{\"skill\", \"text\", "
-        "\"options\" (exactly 4 short strings), \"answer\" (index 0-3 of the one correct option), \"explain\" (one sentence)}]}. "
+        "\"options\" (exactly 4 short strings), \"answer\" (index 0-3 of the one correct option), \"explain\" (2-3 short sentences under 400 characters explaining the rule, why the correct answer fits, and a concrete example or common mistake. Refer to answers by content, never option letters)}]}. "
         "Each question tests practical knowledge of one skill that the job needs, set in the kind of work the candidate's resume "
         "describes (their projects, tools and experience). Exactly one option is correct. Never ask about the candidate's personal "
         "details, employer names or anything only they could know; never reveal the answer in the question.",

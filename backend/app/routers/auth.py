@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.core import current_user, get_db, hash_password, make_token, settings, verify_password
-from app.models import Company, OtpCode, User
+from app.models import Company, OtpCode, RevokedSession, User
 from app.services import audit, get_profile, send_email, send_whatsapp_otp
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -179,6 +179,29 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     return session(u)
 
 
+def expire_login_codes(db, email):
+    db.query(OtpCode).filter(OtpCode.email == email, OtpCode.used.is_(False),
+                             _login_code_filter()).update({"used": True}, synchronize_session=False)
+
+
+@router.post("/logout")
+def logout(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    sid, expires = user.login_session
+    db.query(RevokedSession).filter(RevokedSession.expires_at < datetime.utcnow()).delete(synchronize_session=False)
+    db.add(RevokedSession(session_id=sid, expires_at=expires))
+    if user.role in ("candidate", "recruiter"):
+        user.otp_after_logout = True
+        expire_login_codes(db, user.email)
+    db.commit()
+    return {"signed_out": True}
+
+
+def require_relogin_code(db, u):
+    out = _send_login_code(db, u.email, u)
+    db.commit()
+    return {"otp_required": True, "email": u.email, **out}
+
+
 @router.post("/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
     u = db.query(User).filter(User.email == body.email).first()
@@ -186,6 +209,8 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Incorrect email or password")
     if not u.is_active:
         raise HTTPException(403, "This account has been suspended")
+    if u.otp_after_logout:
+        return require_relogin_code(db, u)
     if u.role == "candidate" and settings.CANDIDATE_LOGIN_OTP:
         # just reset the password from an emailed link: email ownership is already proven, so skip the code once
         skip = (db.query(OtpCode).filter(OtpCode.email == u.email, OtpCode.purpose == "otp_skip", OtpCode.used == False,  # noqa: E712
@@ -216,14 +241,16 @@ def send_login_alert(db: Session, u: User, method: str) -> None:
 
 
 def _send_login_code(db: Session, email: str, user: Optional[User]) -> dict:
+    expire_login_codes(db, email)
+    relogin = user and user.otp_after_logout
     code = f"{random.SystemRandom().randint(0, 999999):06d}"
     db.add(OtpCode(email=email, code=code, purpose="login", expires_at=datetime.utcnow() + timedelta(minutes=10)))
     send_email(db, email, "Your Awake India Jobs login code", f"Your one-time code is {code}. It expires in 10 minutes. If you did not try to log in, ignore this email and change your password.")
     channels = ["email"]
-    if user and send_whatsapp_otp(db, user, code):
+    if user and not relogin and send_whatsapp_otp(db, user, code):
         channels.append("whatsapp")
     out = {"message": "A 6-digit code has been sent to your " + " and ".join(channels), "channels": channels}
-    if settings.DEV_OTP_IN_RESPONSE:
+    if settings.DEV_OTP_IN_RESPONSE and not relogin:
         out["dev_code"] = code  # development convenience only
     return out
 
@@ -248,7 +275,11 @@ def otp_verify(body: OtpVerify, db: Session = Depends(get_db)):
             row.used = True  # too many wrong guesses: request a new code
         db.commit()
         raise HTTPException(401, "Invalid or expired code")
-    row.used = True
+    consumed = db.query(OtpCode).filter(OtpCode.id == row.id, OtpCode.used.is_(False),
+                                        OtpCode.attempts < 5, OtpCode.expires_at >= datetime.utcnow()
+                                        ).update({"used": True}, synchronize_session=False)
+    if not consumed:
+        raise HTTPException(401, "Invalid or expired code")
     u = db.query(User).filter(User.email == body.email).first()
     if not u:  # first-time OTP login creates a candidate account
         u = User(email=body.email, name=body.email.split("@")[0], role="candidate")
@@ -257,6 +288,9 @@ def otp_verify(body: OtpVerify, db: Session = Depends(get_db)):
         get_profile(db, u)
     if not u.is_active:
         raise HTTPException(403, "This account has been suspended")
+    if u.otp_after_logout:
+        u.otp_after_logout = False
+        db.query(OtpCode).filter_by(email=u.email, purpose="otp_skip", used=False).update({"used": True})
     send_email(db, u.email, "You logged in to Awake India Jobs",
                f"Hi {u.name},\n\nYour login to Awake India Jobs was verified on {_ist_now()}.\n\n"
                "If this was you, no action is needed. If this was not you, reset your password right away "
@@ -365,6 +399,8 @@ def google_login(body: GoogleIn, db: Session = Depends(get_db)):
         get_profile(db, u)
     if not u.is_active:
         raise HTTPException(403, "This account has been suspended")
+    if u.otp_after_logout:
+        return require_relogin_code(db, u)
     db.commit()
     return session(u)
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, useAuth, useFetch } from '../api'
+import { Impact } from './Placements'
 import { Empty, ErrorBox, JobCard, Skeleton, SplitJobs } from '../components/ui'
 import PayModal, { fmtPay } from '../components/PayModal'
 import HomeHifi from './HomeHifi'
@@ -23,6 +24,7 @@ function CandidateHome({ user }) {
         {prof.data && <button className="pay-chip" onClick={() => setPayOpen(true)} aria-label={pay ? `Pay preference ${pay}. Edit` : 'Add pay preference'}><span aria-hidden="true">💵</span> {pay || 'Add pay'}</button>}
         <Link to="/profile" className="btn secondary sm">Profile {pct != null ? pct + '%' : ''}</Link>
         <Link to="/applications" className="btn secondary sm">My applications</Link>
+        <Link to="/placements" className="btn secondary sm">Offers &amp; joining</Link>
         <Link to="/jobs" className="btn sm">Search all jobs</Link>
       </div>
       {payOpen && <PayModal amount={prof.data.pref_pay_amount} period={prof.data.pref_pay_period} onClose={() => setPayOpen(false)} onSaved={() => { prof.reload(); reload() }} />}
@@ -75,6 +77,7 @@ function PublicHome() {
         </form>
         <div style={{ marginTop: 14 }}>{QUICK.map((t) => <Link key={t} to={`/jobs?q=${t === 'Remote' ? '' : t}${t === 'Remote' ? '&work_mode=Remote' : ''}`} className="chip" style={{ color: '#fff', background: 'rgba(255,255,255,.16)' }}>{t}</Link>)}</div>
       </section>
+      <Impact />
       <div className="grid g3" style={{ marginBottom: 26 }}>
         {featureLinks(user).map(([i, t, d, to]) => <Link to={to} className="card feature-card" key={t}><div style={{ fontSize: '1.6rem' }} aria-hidden="true">{i}</div><h3>{t}</h3><div className="muted small">{d}</div></Link>)}
       </div>

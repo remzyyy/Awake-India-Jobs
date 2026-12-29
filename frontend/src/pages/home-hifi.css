@@ -3,7 +3,7 @@
   --ink: #0e2a3b; --teal: #0b7f91; --teal-deep: #075f6d; --saffron: #f2a33a; --paper: #f5f8f8; --mist: #e2eef0;
   --hx-text: var(--ink); --hx-muted: #4e6472; --hx-card: #fff; --hx-line: #d6e3e6;
 }
-[data-theme="dark"] .hx { --hx-text: #eef3f7; --hx-muted: #a6b8c4; --hx-card: #172230; --hx-line: #2b3b4d; --paper: #0f1722; --mist: #15303a; }
+[data-theme="dark"] .hx { --hx-text: #eef3f7; --hx-muted: #9aa6b2; --hx-card: #151b23; --hx-line: #262f3a; --paper: #0d1117; --mist: #12303a; }
 .hx h1, .hx h2, .hx h3 { font-family: Figtree, "Noto Sans", system-ui, sans-serif; color: var(--hx-text); text-transform: none; text-shadow: none; }
 
 /* ---------- hero ---------- */
@@ -74,7 +74,7 @@
 .hx-employer h2 { color: #fff; font-size: clamp(1.4rem, 2.4vw, 1.9rem); letter-spacing: -.02em; margin: 0 0 8px; }
 .hx-employer p { margin: 0; color: #c4d4dc; max-width: 52ch; }
 .hx-btn-saffron { background: var(--saffron); color: var(--ink); } .hx-btn-saffron:hover { background: #ffb951; }
-[data-theme="dark"] .hx-employer { background: #0b2230; border: 1px solid var(--hx-line); }
+[data-theme="dark"] .hx-employer { background: #0f2f38; border: 1px solid var(--hx-line); }
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {

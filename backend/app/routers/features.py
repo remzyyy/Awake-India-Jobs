@@ -365,6 +365,8 @@ def wa_verify(request: Request):
 @router.post("/whatsapp/webhook")
 async def wa_inbound(request: Request, db: Session = Depends(get_db)):
     raw = await request.body()
+    if settings.WHATSAPP_TOKEN and not settings.WHATSAPP_APP_SECRET:
+        raise HTTPException(403, "WhatsApp webhook signing is not configured")
     if settings.WHATSAPP_APP_SECRET:
         sig = request.headers.get("X-Hub-Signature-256", "")
         good = "sha256=" + hmac.new(settings.WHATSAPP_APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()

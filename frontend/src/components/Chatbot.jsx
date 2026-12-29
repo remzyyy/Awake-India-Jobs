@@ -25,8 +25,7 @@ function speak(text, lang) {
   if (v) u.voice = v
   window.speechSynthesis.speak(u)
 }
-export default function Chatbot() {
-  const [open, setOpen] = useState(false)
+export default function Chatbot({ open, setOpen }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [msgs, setMsgs] = useState(() => { try { return JSON.parse(sessionStorage.getItem(KEY)) || [WELCOME] } catch { return [WELCOME] } })

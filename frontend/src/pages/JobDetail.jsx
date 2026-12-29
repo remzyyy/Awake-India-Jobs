@@ -91,6 +91,7 @@ export default function JobDetail() {
                 {user?.role === 'candidate' && <div style={{ marginTop: 8 }}><WhatsAppApply jobId={j.id} title={j.title} /></div>}
               </>))}
           {user?.role === 'candidate' && <Link to={`/assessments?job=${j.id}`} className="btn secondary" style={{ width: '100%', marginTop: 8 }}>📝 Take the skill test for this job</Link>}
+          {user?.role === 'candidate' && <Link to={`/mock-interview?job=${j.id}`} className="btn secondary" style={{ width: '100%', marginTop: 8 }}>🎤 Practise a mock interview for this job</Link>}
           {user?.role === 'candidate' && <Link to={`/resume-builder?tab=ats&job=${j.id}`} className="btn secondary" style={{ width: '100%', marginTop: 8 }}>📊 Check my ATS score for this job</Link>}
           {user?.role === 'candidate' && <button className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={save}>{j.saved ? '★ Saved' : '☆ Save job'}</button>}
           {user?.role === 'recruiter' && <p className="small muted">Recruiter preview.</p>}

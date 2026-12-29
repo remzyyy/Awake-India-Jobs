@@ -12,7 +12,7 @@ export default function Admin() {
   const setTab = (t) => setSp(t === 'Overview' ? {} : { tab: t })
   return (
     <>
-      <h1>Admin panel</h1>
+      <div className="spread"><h1>Admin panel</h1><Link className="btn" to="/placements">Placement analytics & verification</Link></div>
       <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} role="tab" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === 'Overview' && <Overview />}{tab === 'Support' && <Support />}{tab === 'Companies' && <Companies />}{tab === 'Jobs' && <JobsMod />}{tab === 'Job sources' && <JobSources />}{tab === 'Users' && <Users />}{tab === 'Payments' && <PaymentConfig />}{tab === 'Audit log' && <Audit />}{tab === 'Emails' && <Emails />}
     </>

@@ -13,7 +13,7 @@ export async function api(path, { method = 'GET', body, form, blob } = {}) {
   let res
   try { res = await fetch(BASE + path, { method, headers, body: payload }) }
   catch { throw new Error('Cannot reach the server. Check your connection and try again.') }
-  if (res.status === 401 && t && !path.startsWith('/auth/')) { localStorage.removeItem('token'); window.dispatchEvent(new Event('auth-expired')) }
+  if (res.status === 401 && t && getToken() === t && !path.startsWith('/auth/')) { localStorage.removeItem('token'); window.dispatchEvent(new Event('auth-expired')) }
   if (!res.ok) {
     let msg = 'Request failed'
     try { const j = await res.json(); msg = typeof j.detail === 'string' ? j.detail : msg } catch { /* ignore */ }
@@ -31,13 +31,37 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
   const load = useCallback(async () => {
-    if (!getToken()) { setUser(null); setReady(true); return }
-    try { setUser(await api('/auth/me')) } catch { setUser(null) }
+    const token = getToken()
+    if (!token) { setUser(null); setReady(true); return }
+    try {
+      const current = await api('/auth/me')
+      if (getToken() === token) setUser(current)
+    } catch (err) {
+      if (getToken() === token) {
+        if (err.status === 401) localStorage.removeItem('token')
+        setUser(null)
+      }
+    }
     setReady(true)
   }, [])
   useEffect(() => { load(); const f = () => setUser(null); window.addEventListener('auth-expired', f); return () => window.removeEventListener('auth-expired', f) }, [load])
   const signIn = (s) => { localStorage.setItem('token', s.token); setUser(s.user) }
-  const signOut = () => { localStorage.removeItem('token'); setUser(null) }
+  const signOut = async ({ deleted = false } = {}) => {
+    const token = getToken()
+    if (token && !deleted) {
+      try { await api('/auth/logout', {method:'POST'}) }
+      catch (err) {
+        if (err.status !== 401) {
+          toast('Sign out failed. Check your connection and try again.')
+          return false
+        }
+      }
+    }
+    if (getToken() !== token) return false
+    localStorage.removeItem('token')
+    setUser(null)
+    return true
+  }
   return <AuthCtx.Provider value={{ user, ready, signIn, signOut, reload: load }}>{children}</AuthCtx.Provider>
 }
 

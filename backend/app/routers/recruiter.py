@@ -387,6 +387,13 @@ def change_status(app_id: int, body: StatusIn, user: User = Depends(rec), db: Se
     if body.status == "Rejected" and body.reason not in REASONS:
         raise HTTPException(400, "Choose a reason for rejection: " + ", ".join(REASONS))
     old = a.status
+    from app.routers.placements import track, Placement
+    placement = db.get(Placement, a.id)
+    if placement and (placement.sent or placement.joined) and body.status != old:
+        raise HTTPException(409, "Use the placement record to manage this offer or joining.")
+    if body.status == "Offer":
+        placement = track(db, a)
+        placement.employer_offer = True
     set_status(db, a, body.status, user)
     if old != body.status:
         msg = f"Your application at {a.job.company.name} moved to {body.status}."
@@ -397,7 +404,12 @@ def change_status(app_id: int, body: StatusIn, user: User = Depends(rec), db: Se
             a.reject_reason = body.reason
             a.feedback = rejection_feedback(body.reason, m, a.job, cp, similar) if cp else None
             msg += f" Reason: {REASONS[body.reason]}." + (f" Tip: {a.feedback}" if a.feedback else "")
-        notify(db, a.candidate_id, f"{a.job.title}: {body.status}", msg, "/applications", "status", email=True)
+        if body.status == "Offer":
+            from app.routers.placements import student_message
+            student_message(db, placement,
+                            "Offer update", "The recruiter marked your application as offered. Please confirm your status.")
+        else:
+            notify(db, a.candidate_id, f"{a.job.title}: {body.status}", msg, "/applications", "status", email=True)
     db.commit()
     return app_card(db, a)
 

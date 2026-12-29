@@ -19,14 +19,16 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import ai, assessment_fit as fit
+from app import ai, career, assessment_fit as fit
 from app.assessment_bank import QUESTIONS, ROLE_BY_ID, ROLES, SUBJECTS, subject_question_ids
 from app.certificate import build_certificate
+from app.assessment_voice import narrate
 from app.core import get_db, require_role, settings
 from app.models import Application, AssessmentAttempt, CandidateProfile, Job, SavedJob, User
 from app.services import jskills, notify
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
+router.post("/voice")(narrate)
 cand = require_role("candidate")
 
 PASS_PERCENT = 60
@@ -154,10 +156,13 @@ def for_me(user: User = Depends(cand), db: Session = Depends(get_db)):
         jobs.append({"id": j.id, "title": j.title, "company": j.company.name if j.company else "", "applied": applied,
                      "subjects": [{k: x[k] for k in ("name", "why", "jd", "resume")} for x in pl["subjects"]], "best": best.get(f"job-{j.id}")})
     pl = fit.plan(None, "", (), cv_text, cv_skills)
+    goal = career.plan(r)
+    if goal:
+        pl["subjects"] = goal["subjects"]
     has_cv = bool(cv_text.strip() or cv_skills)
     return {"has_resume": r is not None, "resume_skills": pl["resume_skills"], "jobs": jobs, "minutes": MINUTES, "pass_percent": PASS_PERCENT,
-            "resume_test": {"available": has_cv, "subjects": [{k: x[k] for k in ("name", "why", "resume")} for x in pl["subjects"]] if has_cv else [],
-                            "best": best.get("resume")}}
+            "resume_test": {"available": has_cv, "goal": goal and {k: goal[k] for k in ("label","role","level","focus")}, "subjects": [{k: x[k] for k in ("name", "why", "resume")} for x in pl["subjects"]] if has_cv else [],
+                            "best": best.get(goal["subject"] if goal else "resume")}}
 
 
 @router.get("/for-job/{job_id}")
@@ -258,7 +263,8 @@ def job_plan(job: Job, cv_text: str, cv_skills: list) -> dict:
 
 
 def start_tailored(db: Session, user: User, body: StartIn) -> dict:
-    _, _, cv_text, cv_skills = candidate_cv(db, user)
+    _, resume, cv_text, cv_skills = candidate_cv(db, user)
+    goal = career.plan(resume) if not body.job_id else None
     if body.job_id:
         job = visible_job(db, user, body.job_id)
         role, subject, label = "job", f"job-{job.id}", fit.job_label(job)
@@ -268,14 +274,47 @@ def start_tailored(db: Session, user: User, body: StartIn) -> dict:
             raise HTTPException(422, "Upload your resume or add skills to your profile first, so the questions can match it.")
         job, role, subject, label = None, "resume", "resume", "Based on your resume"
         pl, jd_text, title = fit.plan(None, "", (), cv_text, cv_skills), "", "the candidate's target role"
+    if goal:
+        subject = goal["subject"]
+        label = goal["label"] + " - " + goal["role"]
+        title = goal["role"]
+        jd_text = (f"Create {goal['level']} practical scenarios combining {goal['background']} and {goal['target']} "
+                   f"in every question. Focus on {goal['focus'] or title}.")
+        pl["subjects"] = goal["subjects"]
     a = open_attempt(db, user, role, subject)
     if a:
         return {"id": a.id, "resumed": True}
-    check_limit(db, user, subject, TAILORED_NAMES[role] if role == "resume" else f"assessment for {label}")
+    if role == "job":
+        check_limit(db, user, subject, f"assessment for {label}")
     # LLM questions on skills that the job needs and the resume claims (or, without a job, the resume's skills)
     focus = [s for x in pl["subjects"] for s in (([t for t in x["jd"] if t in x["resume"]] or x["jd"]) if job else x["resume"])]
+    if goal:
+        focus = [goal["target"], goal["role"], goal["background"], goal["focus"], *goal["keywords"]]
     gen = fit.llm_questions(title, jd_text, cv_text, list(dict.fromkeys(focus)), int(QUESTIONS_PER_TEST * LLM_SHARE))
+    if goal:
+        scenarios = career.scenarios(goal)
+        # Reserve domain-specific cases even if a generated batch is available.
+        count = 10 if goal["target"] == "AI" else 5
+        if goal["level"] == "Beginner":
+            scenarios = [q for q in scenarios if "leak the answer" not in q["text"] and "Recall" not in q["options"]]
+        elif goal["level"] == "Advanced":
+            scenarios = [q for q in scenarios if "120 " not in q["text"]]
+        fixed = 0
+        if goal["target"] == "AI":
+            fixed = 5 if goal["background"] in ("Accounts", "Digital Marketing") else 1
+        gen = gen[:3]
+        count = min(count, len(scenarios), QUESTIONS_PER_TEST - len(gen) - len(goal["subjects"]))
+        pool = scenarios[fixed:]
+        random.shuffle(pool)
+        pool.sort(key=lambda q: q["priority"], reverse=True)
+        gen += scenarios[:fixed] + pool[:count-fixed]
     alloc = fit.allocate(pl["subjects"], QUESTIONS_PER_TEST - len(gen))
+    if goal:
+        # Keep every selected subject represented, even when only a few slots remain.
+        alloc = {s["id"]: 1 for s in goal["subjects"]}
+        while sum(alloc.values()) < QUESTIONS_PER_TEST - len(gen):
+            sid = max(goal["subjects"], key=lambda s: s["weight"] / alloc[s["id"]])["id"]
+            alloc[sid] += 1
     seen = seen_counts(db, user)
     ids = [q for sid, n in alloc.items() for q in pick(sid, n, seen)]
     items = [{"q": q, "order": random.sample(range(4), 4)} for q in ids]
@@ -403,7 +442,8 @@ def result(attempt_id: int, user: User = Depends(cand), db: Session = Depends(ge
         v = per.setdefault(t, {"correct": 0, "total": 0, "subject": q.get("subject")})
         v["total"] += 1
         v["correct"] += ok
-        review.append({"id": q["id"], "topic": t, "text": q["text"], "options": q["options"], "your_answer": picked,
+        concept = q.get("topic_name") or SUBJECTS[q["subject"]]["topics"][q["topic"]]
+        review.append({"id": q["id"], "topic": t, "concept": concept, "text": q["text"], "options": q["options"], "your_answer": picked,
                        "correct_answer": q["answer"], "correct": ok, "explain": q["explain"]})
     topics = []
     for t, v in per.items():

@@ -5,7 +5,7 @@ from sqlalchemy.orm import relationship
 
 from app.core import Base
 
-STATUSES = ["Applied", "Viewed", "Shortlisted", "Interview", "Offer", "Rejected"]
+STATUSES = ["Applied", "Viewed", "Shortlisted", "Interview", "Selected", "Offer", "Rejected"]
 
 
 class User(Base):
@@ -17,10 +17,17 @@ class User(Base):
     name = Column(String, default="")
     phone = Column(String, default="")
     is_active = Column(Boolean, default=True)
+    otp_after_logout = Column(Boolean, default=False)
     heard_from = Column(String, nullable=True)
     marketing_consent = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     profile = relationship("CandidateProfile", uselist=False, viewonly=True)
+
+
+class RevokedSession(Base):
+    __tablename__ = "revoked_sessions"
+    session_id = Column(String(80), primary_key=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
 
 
 class OtpCode(Base):
@@ -508,6 +515,34 @@ class AssessmentAttempt(Base):
     expires_at = Column(DateTime)
     submitted_at = Column(DateTime, nullable=True)
     user = relationship("User", viewonly=True)
+
+
+class MockInterview(Base):
+    """One AI mock interview practice session (see app/mock_interview.py).
+
+    questions: [{"q": text, "type": "technical" | "behavioral", "focus": skill or topic, "from": "resume" when it is about the candidate's own resume}]
+    answers: {question index as string: {"text", "score" (0-10), "strengths", "improvements", "tip"}}
+    report: filled when the session is finished: overall score, band, per-area scores, summary and next steps.
+    """
+    __tablename__ = "mock_interviews"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    job_id = Column(Integer, ForeignKey("jobs.id"), nullable=True, index=True)
+    role = Column(String)
+    level = Column(String, default="junior")
+    kind = Column(String, default="mixed")
+    questions = Column(JSON, default=list)
+    answers = Column(JSON, default=dict)
+    status = Column(String, default="in_progress", index=True)  # in_progress | finished
+    score = Column(Integer, default=0)  # overall, 0-100
+    report = Column(JSON, nullable=True)
+    source = Column(String, default="rules")  # "llm" when OPENAI_API_KEY produced the questions
+    resume_id = Column(Integer, ForeignKey("resumes.id"), nullable=True)  # the resume the questions were written from
+    violations = Column(Integer, default=0)  # integrity violations (tab switch, camera off...); kept on the server so a refresh cannot reset it
+    events = Column(JSON, default=list)  # [{"kind", "at", "counted"}]; no video or images are ever stored
+    ended_for = Column(String, nullable=True)  # "integrity" when the interview was closed for too many violations
+    created_at = Column(DateTime, default=datetime.utcnow)
+    finished_at = Column(DateTime, nullable=True)
 
 
 def _set_job_category(mapper, connection, job):

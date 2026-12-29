@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import ai
+from app import ai, career
 from app.core import get_db, require_role, settings
 from app.models import (CompanyReview, JobDismissal, Application, ApplicationStatusHistory, CandidateProfile, JobAlert, Message, Notification, Resume,
                         SavedJob, User)
@@ -124,7 +124,20 @@ async def upload_resume(file: UploadFile = File(...), user: User = Depends(cand)
     r = Resume(user_id=user.id, filename=os.path.basename(file.filename)[:200], path=path, text=text[:50000], parsed=parsed)
     db.add(r)
     db.commit()
-    return {"id": r.id, "filename": r.filename, "parsed": parsed}
+    return {"id": r.id, "filename": r.filename, "parsed": parsed, "career": career.inspect_resume(r)}
+
+
+@router.put("/resumes/{rid}/goal")
+def save_goal(rid: int, body: career.Goal, user: User = Depends(cand), db: Session = Depends(get_db)):
+    r = db.query(Resume).filter_by(user_id=user.id).order_by(Resume.id.desc()).first()
+    if not r or r.id != rid:
+        raise HTTPException(409, "Please refresh and use your latest resume.")
+    goal = body.model_dump()
+    if any(not value.isprintable() for value in goal.values()):
+        raise HTTPException(422, "Use single-line text for each field.")
+    r.parsed = {**(r.parsed or {}), "assessment_goal": goal}
+    db.commit()
+    return {"label": career.plan(r)["label"]}
 
 
 @router.get("/resumes/{rid}/file")
@@ -140,7 +153,9 @@ def resume_file(rid: int, user: User = Depends(cand), db: Session = Depends(get_
 @router.get("/resumes")
 def list_resumes(user: User = Depends(cand), db: Session = Depends(get_db)):
     rows = db.query(Resume).filter(Resume.user_id == user.id).order_by(Resume.id.desc()).all()
-    return [{"id": r.id, "filename": r.filename, "created_at": r.created_at, "skills": (r.parsed or {}).get("skills", [])[:8],
+    profile = db.query(CandidateProfile).filter_by(user_id=user.id).first()
+    return [{"career": career.inspect_resume(r, profile) if r is rows[0] else None,
+             "id": r.id, "filename": r.filename, "created_at": r.created_at, "skills": (r.parsed or {}).get("skills", [])[:8],
              "words": len((r.text or "").split())} for r in rows]
 
 

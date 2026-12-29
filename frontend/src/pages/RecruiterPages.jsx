@@ -12,6 +12,7 @@ export function RecJobs() {
   return (
     <>
       <div className="spread"><h1>My jobs</h1><Link className="btn" to="/recruiter/jobs/new">+ Post a job</Link></div>
+      <p><Link to="/placements">Track offers, joining confirmations & invoices →</Link></p>
       {co.data && co.data.status === 'rejected' && <div className="alert error">Your company has been blocked by the portal team, so new jobs cannot be published. <Link to="/recruiter/company">View company</Link></div>}
       {co.data && co.data.status !== 'rejected' && !co.data.verified && <div className="alert warn small">Your jobs go live as soon as you publish. Candidates see a <strong>Verified</strong> badge on companies that registered with a company email address. <Link to="/recruiter/company">Complete company profile</Link></div>}
       <ErrorBox error={error} retry={reload} />

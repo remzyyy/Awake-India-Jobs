@@ -582,6 +582,9 @@ def withdraw(app_id: int, user: User = Depends(cand), db: Session = Depends(get_
         raise HTTPException(404, "Application not found")
     if a.status not in ("Applied", "Viewed"):
         raise HTTPException(400, "You can only withdraw before shortlisting")
+    from app.routers.placements import Placement
+    if db.get(Placement, a.id):
+        raise HTTPException(409, "Contact support to withdraw an application with a placement record.")
     db.query(ApplicationStatusHistory).filter(ApplicationStatusHistory.application_id == a.id).delete()
     db.delete(a)
     db.commit()

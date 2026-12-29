@@ -8,7 +8,9 @@ from fastapi.responses import JSONResponse
 
 from app import models  # noqa: F401
 from app.core import Base, SessionLocal, engine, ensure_columns, rate_limit_middleware, settings
-from app.routers import admin, assessments, auth, candidate, companies, features, interviews, jobs, passkeys, recruiter, resume_builder, social, sponsor, support
+from app.routers import admin, assessments, auth, candidate, companies, features, interviews, jobs, mock_interviews, passkeys, recruiter, resume_builder, social, sponsor, support
+
+from app.routers import placements
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("awake")
@@ -39,7 +41,7 @@ async def lifespan(app: FastAPI):
     from app.services import alert_digest_loop
 
     task = asyncio.create_task(interviews.reminder_loop())
-    tasks = [task, asyncio.create_task(alert_digest_loop())]
+    tasks = [task, asyncio.create_task(alert_digest_loop()), asyncio.create_task(placements.reminder_loop())]
     if settings.JOB_IMPORT_ENABLED:
         from app.job_import import import_loop
 
@@ -54,10 +56,11 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.CO
                    allow_methods=["*"], allow_headers=["*"])
 app.middleware("http")(rate_limit_middleware)
 
-for r in (auth, assessments, passkeys, candidate, jobs, recruiter, admin, social, companies, features, interviews, sponsor, resume_builder, support):
+for r in (auth, assessments, passkeys, candidate, jobs, recruiter, admin, social, companies, features, interviews, sponsor, resume_builder, support, mock_interviews):
     app.include_router(r.router)
 app.include_router(resume_builder.hooks)
 app.include_router(candidate.photos)
+app.include_router(placements.router)
 
 
 @app.middleware("http")
@@ -93,3 +96,6 @@ def meta():
 
     return {"statuses": STATUSES, "cities": [c.title() for c in CITIES if c != "remote"][:14], "whatsapp_number": settings.WHATSAPP_BUSINESS_NUMBER,
             "daily_apply_limit": settings.DAILY_APPLY_LIMIT, "dev": settings.DEV_OTP_IN_RESPONSE}
+
+from app.routers import voice
+app.include_router(voice.router)

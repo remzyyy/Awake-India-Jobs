@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, getToken, toast, useFetch } from '../api'
+import { SendOffer } from './Placements'
 import { Avatar, Empty, ErrorBox, MatchBadge, Skeleton, Verified, fmtDate } from '../components/ui'
 
 const REASONS = [['skills', 'Skills do not match'], ['experience', 'Not enough experience'], ['position_filled', 'Position already filled'], ['other', 'Other reason']]
@@ -64,6 +65,7 @@ export default function Pipeline() {
   const nav = useNavigate()
   const { data, error, loading, reload } = useFetch(`/recruiter/jobs/${id}/applications`)
   const co = useFetch('/recruiter/company')
+  const placements = useFetch('/placements', [data])
   const [tab, setTab] = useState('board')
   const [over, setOver] = useState('')
   const sl = useFetch(tab === 'ai' ? `/recruiter/jobs/${id}/shortlist` : '/health', [tab, data])
@@ -110,6 +112,9 @@ export default function Pipeline() {
         {!['Rejected', 'Offer'].includes(a.status) && !a.masked && <button className="btn ghost sm" onClick={() => setSched(a)}>Schedule</button>}
         <select aria-label={`Move ${a.name}`} value={a.status} style={{ width: 'auto', padding: '3px 6px' }} onChange={(e) => move(a.id, e.target.value)}>{data.statuses.map((s) => <option key={s}>{s}</option>)}</select>
       </div>
+      {placements.data?.records.some(p=>p.id===a.id && (p.sent||p.joined))
+        ? <Link to={'/placements?application='+a.id}>Track offer & joining →</Link>
+        : !a.masked && ['Shortlisted','Interview','Selected','Offer'].includes(a.status) && <SendOffer id={a.id} name={a.name} reload={reload}/>}
       {a.status === 'Rejected' && a.reject_reason && <div className="small muted">Reason sent: {REASONS.find(([k]) => k === a.reject_reason)?.[1]}</div>}
     </div>
   )

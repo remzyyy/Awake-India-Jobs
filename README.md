@@ -1,5 +1,9 @@
 # Awake India Jobs
 
+### Local assessment voice
+
+For the optional US English voice, install `backend/requirements-voice.txt` in the backend environment. The local player uses Piper and the [LJ Speech medium model](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/medium) in `backend/voices`. Synthesized speech and sound timing stay on this computer. Select Device for the browser's English voice. The natural voice is enabled on localhost only.
+
 AI job board with candidate, recruiter and admin portals. FastAPI backend (PostgreSQL in Docker, SQLite for local dev), React (Vite) frontend.
 
 ## Run it
@@ -70,7 +74,7 @@ WhatsApp variables in `backend/.env`: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WH
 ## Skill assessments and certificates
 At `/assessments` a candidate picks a role (Frontend, Backend, Full Stack, Python, Java, Software Engineer, Data Analyst, Data Scientist, DevOps, QA, Cyber Security), then a subject for that role (15 subjects, for example JavaScript, React, SQL, DSA, Docker). Each test has 12 multiple-choice questions in 4 topics, a 15-minute timer and shuffled questions and options. Answers save as you go, and a test left open past its time is graded with what was saved. Correct answers stay on the server until submit.
 
-After submitting, the candidate gets two options: **Check result** (score, grade, topic-wise bars, strong and weak topics with study links, and every question with the correct answer and an explanation) and **Take your certificate** (PDF for that role and subject). The certificate needs 60% or more (Pass 60, Merit 70, Distinction 85) and carries an ID that anyone can check at `/certificate/<ID>`. Each subject can be taken 3 times in 24 hours. Questions live in `backend/app/assessment_bank.py`; add a subject there and list it under a role.
+After submitting, the candidate gets two options: **Check result** (score, grade, topic-wise bars, strong and weak topics with study links, and every question with the correct answer and an explanation) and **Take your certificate** (PDF for that role and subject). The certificate needs 60% or more (Pass 60, Merit 70, Distinction 85) and carries an ID that anyone can check at `/certificate/<ID>`. Resume-only assessments have unlimited attempts. Each job or practice subject can be taken 3 times in 24 hours. Questions live in `backend/app/assessment_bank.py`; add a subject there and list it under a role.
 
 ## Company directory
 Search any company at /companies: 351 built-in IT and non-IT companies (names and short names like TCS, L&T, SBI work), filters for IT or Non-IT, industry, city, size and hiring now. Companies not in the directory are found live from Wikidata (free, no key) and added when opened. Small local companies can be added by users (5 a day, duplicates blocked). A recruiter who registers with a listed company name takes over that listing after admin approval, keeping its reviews. Company data comes from public sources and the community, so details may be incomplete.
@@ -100,3 +104,20 @@ Gmail - rameezsid1234@gmail.com
 PHONE - 7428842647
 IIIT BHUBANESWAR
 ```
+
+## Placement tracker
+
+Visit `/placements` after signing in. Each role sees its own tools.
+
+- Recruiters can send an offer PDF from My jobs → Pipeline after shortlisting. The company must be approved. The file limit is 5 MB. The letter is stored in the database and served as an authenticated download. A notification links to the record. Changing the stage to Offer alone does not attach a letter.
+- Candidates can report an outside offer from My applications, acknowledge an offer, ask for help, record a new joining date or confirm joining. The interview and recruiter ratings, salary concerns and private comments are visible to the candidate and admins. Students can withdraw publication consent by editing feedback. The separate public story needs consent and admin approval. Salary sharing is a separate opt-in.
+- Admins can review support flags, record evidence for a joining, reopen a mistaken record, approve a public story, and issue one invoice after both employer confirmation and admin verification. Enter the fee and agreement reference manually. Invoiced amounts are not collected revenue. No payments are automatically charged.
+- Verified students can download a certificate and poster. Anyone given a verification link can see the student's name, role, company and dates. Reopening invalidates the link. Unresolved invoices block reopening.
+
+### Reminders and channels
+
+With the API running, a worker checks for due messages every 15 minutes using India dates. New or newly confirmed/completed interviews with a scheduled date enter the tracker. On days 7, 15 and 30, candidates still awaiting an outcome get a status check. A planned joining date triggers a check two days later. Confirmed joining triggers a private feedback request and a 30-day check-in. Each milestone is queued once. The worker skips obsolete interview milestones and does not import older interviews on deployment.
+
+Set PUBLIC_URL to the deployed frontend origin. Email uses the existing SMTP outbox. WhatsApp requires the candidate's opt-in and phone number, WHATSAPP_PHONE_ID and WHATSAPP_TOKEN. For template delivery configure WHATSAPP_PLACEMENT_TEMPLATE and WHATSAPP_PLACEMENT_LANGUAGE (default en) with an approved three-field body taking the title, message and private record URL in that order. Without a template the existing text channel is used. Check the admin outbox for delivery status. Test with dedicated accounts before enabling live traffic.
+
+Run the placement tests from backend using the project virtual environment and `python -m pytest tests/test_zz_placements.py` with a fresh temporary directory. Tests use a separate SQLite database and disabled messaging.

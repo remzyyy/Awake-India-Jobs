@@ -12,7 +12,7 @@ from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 from app.core import settings
 from tests.test_z_features import c, new_candidate  # noqa: F401
 
-ORIGIN = settings.PUBLIC_URL.rstrip("/")
+ORIGIN = (settings.WEBAUTHN_ORIGINS or settings.PUBLIC_URL).split(",")[0].strip().rstrip("/")
 RP_ID = "localhost"
 
 
@@ -110,3 +110,12 @@ def test_passkey_rejects_bad_responses(c):
     # options and adding need a logged-in user
     assert c.post("/api/auth/passkey/register/options").status_code == 401
     assert base64url_to_bytes(c.post("/api/auth/passkey/login/options").json()["challenge"])
+
+
+def test_passkey_after_logout_requires_code(c):
+    h = new_candidate(c, "logout-passkey@example.com")
+    dev = SoftAuthenticator()
+    assert add(c, h, dev).status_code == 200
+    assert c.post("/api/auth/logout", headers=h).status_code == 200
+    challenge = passkey_login(c, dev).json()
+    assert challenge["otp_required"] and "token" not in challenge

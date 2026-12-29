@@ -196,3 +196,46 @@ def test_resume_assessment_and_llm_questions(c, monkeypatch):  # noqa: F811
     assert c.post(f"/api/assessments/{aid}/submit", headers=h, json={"answers": answers}).json()["percent"] == 100
     res = c.get(f"/api/assessments/{aid}/result", headers=h).json()
     assert any(t["topic"] == "SQL" and t["total"] == 5 for t in res["topics"]) and res["role_name"] == "Based on your resume"
+
+
+def test_resume_retries_are_unlimited(c):
+    h = new_candidate(c, "resume-retries@example.com", skills=("sql", "excel"))
+    attempts = set()
+    for _ in range(5):
+        start = c.post("/api/assessments/start", headers=h, json={"mode": "resume"})
+        assert start.status_code == 200
+        aid = start.json()["id"]
+        assert aid not in attempts
+        attempts.add(aid)
+        assert c.post(f"/api/assessments/{aid}/submit", headers=h, json={"answers": {}}).status_code == 200
+
+
+def test_career_goal_assessment(c, monkeypatch):
+    import docx
+    import io
+    from app import ai
+    monkeypatch.setattr(ai, "_llm_json", lambda *args, **kwargs: None)
+    h = new_candidate(c, "career-goals@example.com")
+    for field, evidence, term in [
+        ("Accounts", "Accountant with Tally, GST and bank reconciliation experience", "invoice"),
+        ("Digital Marketing", "Digital marketing specialist working on SEO, Google Ads and campaigns", "campaign")
+    ]:
+        doc = docx.Document()
+        doc.add_paragraph(evidence)
+        buf = io.BytesIO()
+        doc.save(buf)
+        resume = c.post("/api/candidate/resume", headers=h, files={"file":("cv.docx", buf.getvalue())}).json()
+        assert resume["career"]["detected"] == field and resume["career"]["keywords"]
+        goal = dict(background=field, target="AI", role="AI Analyst", level="Beginner")
+        path = f"/api/candidate/resumes/{resume['id']}/goal"
+        assert c.put(path, headers=h, json=goal).status_code == 200
+        plan = c.get("/api/assessments/for-me", headers=h).json()["resume_test"]
+        assert plan["goal"]["label"] == field + " with AI"
+        aid = c.post("/api/assessments/start", headers=h, json={"mode":"resume"}).json()["id"]
+        root = f"/api/assessments/{aid}"
+        qs = c.get(root, headers=h).json()["questions"]
+        assert len(set(q["id"] for q in qs)) == 15
+        assert any(term in q["text"].lower() and "AI" in q["text"] for q in qs)
+        assert c.post(root+"/submit", headers=h, json={"answers":{}}).status_code == 200
+        result = c.get(root+"/result", headers=h).json()
+        assert len(result["review"]) == 15 and field + " with AI" in result["role_name"]

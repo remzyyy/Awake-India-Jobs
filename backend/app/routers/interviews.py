@@ -144,6 +144,8 @@ def confirm(iid: int, body: ConfirmIn, user: User = Depends(cand), db: Session =
         raise HTTPException(400, "That time has already passed")
     iv.scheduled_at, iv.status = chosen, "confirmed"
     a = iv.application
+    from app.routers.placements import track
+    track(db, a, iv)
     notify(db, a.job.company.owner_id, f"Interview confirmed: {user.name}", f"{a.job.title} on {chosen:%d %b, %I:%M %p} IST", f"/recruiter/jobs/{a.job_id}/pipeline", "interview", email=True)
     notify(db, user.id, f"Interview confirmed: {a.job.title}", f"{chosen:%d %b %Y, %I:%M %p} IST with {a.job.company.name}. We will remind you 24 hours and 1 hour before.", "/interviews", "interview")
     db.commit()
@@ -184,6 +186,8 @@ def cancel(iid: int, user: User = Depends(current_user), db: Session = Depends(g
 def complete(iid: int, user: User = Depends(rec), db: Session = Depends(get_db)):
     iv = _owned(db, user, iid)
     iv.status = "completed"
+    from app.routers.placements import track
+    track(db, iv.application, iv)
     db.commit()
     return iv_out(iv)
 

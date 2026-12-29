@@ -101,13 +101,13 @@ def _whatsapp_post(to: str, payload: dict) -> bool:
     import httpx
 
     try:
-        r = httpx.post(f"https://graph.facebook.com/v19.0/{settings.WHATSAPP_PHONE_ID}/messages", timeout=10,
+        r = httpx.post(f"https://graph.facebook.com/v24.0/{settings.WHATSAPP_PHONE_ID}/messages", timeout=10,
                        headers={"Authorization": f"Bearer {settings.WHATSAPP_TOKEN}"}, json=payload)
         if r.status_code != 200:
-            log.error("WhatsApp to %s failed: %s %s", to, r.status_code, r.text[:300])
+            log.error("WhatsApp API failed with HTTP %s", r.status_code)
         return r.status_code == 200
     except Exception as e:
-        log.error("WhatsApp to %s failed: %s", to, e)
+        log.error("WhatsApp API failed: %s", type(e).__name__)
         return False
 
 
@@ -126,7 +126,7 @@ def normalize_phone(phone: str) -> str:
     return "91" + digits if len(digits) == 10 else ""
 
 
-def send_whatsapp(db: Session, user: User, text: str) -> bool:
+def send_whatsapp(db: Session, user: User, text: str, *, fields=None, placement=False) -> bool:
     """Queue a WhatsApp message for an opted-in user. Sent through the Meta Cloud API only when credentials are set;
     otherwise it stays in the outbox (visible to admins) so the flow can be tested."""
     p = db.query(CandidateProfile).filter(CandidateProfile.user_id == user.id).first()
@@ -137,6 +137,18 @@ def send_whatsapp(db: Session, user: User, text: str) -> bool:
     db.add(row)
     if settings.WHATSAPP_TOKEN and settings.WHATSAPP_PHONE_ID:
         payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text[:1000]}}
+        if fields:
+            special = placement and settings.WHATSAPP_PLACEMENT_TEMPLATE
+            template = special or settings.WHATSAPP_UPDATE_TEMPLATE
+            language = settings.WHATSAPP_PLACEMENT_LANGUAGE if special else settings.WHATSAPP_UPDATE_LANGUAGE
+            if not template:
+                log.warning("No approved WhatsApp template configured, update kept in outbox")
+                return True
+            params = [{"type": "text", "text": " ".join(field.split())} for field in fields]
+            payload = {"messaging_product": "whatsapp", "to": to, "type": "template",
+                       "template": {"name": template,
+                                    "language": {"code": language},
+                                    "components": [{"type": "body", "parameters": params}]}}
         _after_commit(db, row, lambda: _whatsapp_post(to, payload))
     return True
 
@@ -166,6 +178,15 @@ def send_whatsapp_otp(db: Session, user: User, code: str) -> bool:
     return True
 
 
+def whatsapp_update(db, user, title, body, link, kind="info"):
+    if kind in ("support", "message"):
+        title = "Support update" if kind == "support" else "New message"
+        body = "Sign in to read your private message."
+    target = settings.PUBLIC_URL.rstrip("/") + (link or "/")
+    fields = [title[:120], (body or "Open your account for details.")[:540], target]
+    return send_whatsapp(db, user, "\n".join(fields), fields=fields, placement=kind == "placement")
+
+
 def notify(db: Session, user_id: int, title: str, body: str = "", link: str = "", kind: str = "info", email: bool = False):
     db.add(Notification(user_id=user_id, kind=kind, title=title, body=body, link=link))
     u = db.get(User, user_id)
@@ -174,8 +195,8 @@ def notify(db: Session, user_id: int, title: str, body: str = "", link: str = ""
         if link:
             text += f"\n\nOpen it on Awake India Jobs: {settings.PUBLIC_URL.rstrip('/')}{link}"
         send_email(db, u.email, title, text)
-    if u and kind in ("status", "alert", "interview", "referral"):
-        send_whatsapp(db, u, f"{title}\n{body}".strip())
+    if u and (email or kind in ("status", "alert", "interview", "referral")):
+        whatsapp_update(db, u, title, body, link, kind)
 
 
 def get_skill(db: Session, name: str) -> Skill:
@@ -378,6 +399,7 @@ def run_alert_digests(db: Session, now: datetime = None) -> int:
             lines.append(f"...and {len(found) - DIGEST_MAX_JOBS} more. See them all: {base}/recommended\n")
         lines += [f"Change or stop these emails: {base}/alerts", "", "Awake India Jobs"]
         send_email(db, u.email, subject, "\n".join(lines))
+        whatsapp_update(db, u, subject, "View your latest job matches.", "/recommended")
         sent += 1
     db.commit()
     return sent

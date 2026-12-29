@@ -1,5 +1,6 @@
 """Config, database, security helpers."""
 import time
+import secrets
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
@@ -53,8 +54,14 @@ class Settings(BaseSettings):
     WEBAUTHN_RP_ID: str = ""  # passkey domain, e.g. awakeindia.in (default: host of PUBLIC_URL)
     WEBAUTHN_ORIGINS: str = ""  # comma-separated site origins allowed for passkeys (default: PUBLIC_URL)
     WHATSAPP_OTP_TEMPLATE: str = ""  # approved Meta template name for OTP (needed outside the 24h chat window)
+    VOICE_SERVER_URL: str = ""
+    VOICE_BRIDGE_TOKEN: str = ""
     WHATSAPP_TOKEN: str = ""  # Meta WhatsApp Cloud API access token
     WHATSAPP_PHONE_ID: str = ""
+    WHATSAPP_UPDATE_TEMPLATE: str = ""
+    WHATSAPP_UPDATE_LANGUAGE: str = "en"
+    WHATSAPP_PLACEMENT_TEMPLATE: str = ""
+    WHATSAPP_PLACEMENT_LANGUAGE: str = "en"
     WHATSAPP_VERIFY_TOKEN: str = "awake-verify"
     WHATSAPP_APP_SECRET: str = ""
     WHATSAPP_BUSINESS_NUMBER: str = ""  # e.g. 919876543210, enables the "Apply on WhatsApp" button
@@ -115,14 +122,14 @@ def verify_password(pw: str, hashed: str) -> bool:
 
 def make_token(user_id: int, role: str) -> str:
     exp = datetime.utcnow() + timedelta(minutes=settings.TOKEN_MINUTES)
-    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp}, settings.SECRET_KEY, algorithm="HS256")
+    return jwt.encode({"jti": secrets.token_hex(24), "sub": str(user_id), "role": role, "exp": exp}, settings.SECRET_KEY, algorithm="HS256")
 
 
 bearer = HTTPBearer(auto_error=False)
 
 
 def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
-    from app.models import User
+    from app.models import User, RevokedSession
 
     if not cred:
         raise HTTPException(401, "Not authenticated")
@@ -131,9 +138,14 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer), db: Sessi
         uid = int(data["sub"])
     except Exception:
         raise HTTPException(401, "Invalid or expired token")
+    # Older tokens were identical for the same account and expiry second.
+    sid = data.get("jti") or f"legacy-{uid}-{data['exp']}"
+    if db.get(RevokedSession, sid):
+        raise HTTPException(401, "Signed out")
     user = db.get(User, uid)
     if not user or not user.is_active:
         raise HTTPException(401, "Account not available")
+    user.login_session = (sid, datetime.utcfromtimestamp(data["exp"]))
     return user
 
 

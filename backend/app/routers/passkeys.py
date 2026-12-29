@@ -20,7 +20,7 @@ from webauthn.helpers.structs import (AuthenticatorAttachment, AuthenticatorSele
 
 from app.core import current_user, get_db, settings
 from app.models import OtpCode, Passkey, User
-from app.routers.auth import send_login_alert, session
+from app.routers.auth import require_relogin_code, send_login_alert, session
 from app.services import audit
 
 router = APIRouter(prefix="/api/auth/passkey", tags=["passkey"])
@@ -136,6 +136,8 @@ def login_verify(body: CredentialIn, db: Session = Depends(get_db)):
     if not u.is_active:
         raise HTTPException(403, "This account has been suspended")
     pk.sign_count, pk.last_used_at = v.new_sign_count, datetime.utcnow()
+    if u.otp_after_logout:
+        return require_relogin_code(db, u)
     send_login_alert(db, u, f"your passkey (fingerprint / face / device PIN) \"{pk.name}\"")
     db.commit()
     return session(u)

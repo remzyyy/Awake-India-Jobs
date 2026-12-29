@@ -1,8 +1,10 @@
+import CareerGoal from '../components/CareerGoal'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, toast, useFetch } from '../api'
 import { Empty, ErrorBox, Skeleton, fmtDate } from '../components/ui'
 import './assessments.css'
+import AIAvatar from '../components/AIAvatar'
 
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const LEVEL = { strong: ['ok', 'Strong'], average: ['warn', 'Average'], weak: ['bad', 'Weak'] }
@@ -57,6 +59,36 @@ function ThisJob({ jobId, busy, start }) {
 function ForYou({ jobId }) {
   const nav = useNavigate()
   const me = useFetch('/assessments/for-me')
+  const resumes = useFetch('/candidate/resumes')
+  const latest = resumes.data?.[0]
+  const [dirty, setDirty] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  function refreshGoal() {
+    setRefreshing(true)
+    setDirty(false)
+    resumes.reload()
+    me.reload()
+  }
+  useEffect(() => { setRefreshing(false) }, [me.data, me.error])
+  async function uploadResume(event) {
+    const file = event.target.files[0]
+    if (!file) return
+    event.target.value = ''
+    if (dirty && !window.confirm('Replace the current resume and discard unsaved goal changes?')) return
+    setUploading(true)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      await api('/candidate/resume', {method:'POST', form})
+      refreshGoal()
+    } catch (err) { toast(err.message) } finally { setUploading(false) }
+  }
+  useEffect(() => {
+    if (me.data && window.location.hash === '#resume-test') {
+      document.getElementById('resume-test')?.scrollIntoView({block:'center'})
+    }
+  }, [me.data])
   const [busy, setBusy] = useState('')
   async function start(key, body) {
     setBusy(key)
@@ -74,10 +106,25 @@ function ForYou({ jobId }) {
   return (
     <section aria-labelledby="as-foryou" style={{ marginBottom: 30 }}>
       <h2 id="as-foryou" className="as-step"><span>★</span> Made for you</h2>
-      <p className="muted small">These tests pick their questions from the job description and your resume. Subjects that are in the job <strong>and</strong> on your resume get the most questions{d.resume_skills.length ? <> (your resume shows: {d.resume_skills.slice(0, 8).join(', ')})</> : null}.</p>
-      {!d.has_resume && <div className="alert warn small"><Link to="/profile">Upload your resume</Link> so the questions match what you have actually worked on. Until then your profile skills are used.</div>}
+      <div id="assessment-goal" style={{scrollMarginTop:100}}>
+        <label className="small muted">{uploading ? 'Reading resume...' : latest ? 'Upload a new resume (PDF or DOCX)' : 'Upload your resume to personalise your assessment (PDF or DOCX)'}
+          <input type="file" accept=".pdf,.docx" onChange={uploadResume} disabled={uploading || refreshing || !!busy} />
+        </label>
+        {resumes.error && <ErrorBox error={resumes.error} retry={resumes.reload} />}
+        {resumes.loading ? <Skeleton n={1} /> : latest?.career &&
+          <CareerGoal key={latest.id} resume={latest} onChangeGoal={() => setDirty(true)} onSaved={refreshGoal} />}
+      </div>
       <div className="as-subjects">
         {jobId && <ThisJob jobId={jobId} busy={busy} start={start} />}
+        {d.resume_test.available && (
+          <div className="as-subject">
+            <div id="resume-test" className="spread"><strong>{d.resume_test.goal?.label || 'Based on your resume'}</strong>{best(d.resume_test.best)}</div>
+            {d.resume_test.goal && <p>{d.resume_test.goal.role} &middot; {d.resume_test.goal.level} {d.resume_test.goal.focus && ' - ' + d.resume_test.goal.focus}</p>}
+            <SubjectChips subjects={d.resume_test.subjects} />
+            {latest && <a href="#assessment-goal">{dirty ? 'Save your changes above before starting' : 'Edit career goal'}</a>}
+            <span className="muted small">Unlimited attempts. {d.resume_test.goal ? 'Practise your target role using your resume experience.' : 'Questions follow the skills on your resume.'}</span>
+            <button className="btn secondary" onClick={() => start('resume', { mode: 'resume' })} disabled={!!busy || dirty || refreshing || uploading}>{busy === 'resume' ? 'Starting...' : 'Start'}</button>
+          </div>)}
         {jobs.map((j) => (
           <div key={j.id} className="as-subject">
             <div className="spread"><strong>{j.title}{j.company && <span className="muted"> at {j.company}</span>}</strong>{best(j.best)}</div>
@@ -85,13 +132,7 @@ function ForYou({ jobId }) {
             <span className="muted small">{j.applied ? 'You applied' : 'Saved job'} - questions from its JD and your resume.</span>
             <button className="btn secondary" onClick={() => start(`j${j.id}`, { job_id: j.id })} disabled={!!busy}>{busy === `j${j.id}` ? 'Starting...' : 'Start'}</button>
           </div>))}
-        {d.resume_test.available && (
-          <div className="as-subject">
-            <div className="spread"><strong>Based on your resume</strong>{best(d.resume_test.best)}</div>
-            <SubjectChips subjects={d.resume_test.subjects} />
-            <span className="muted small">No job picked: the questions follow the skills on your resume.</span>
-            <button className="btn secondary" onClick={() => start('resume', { mode: 'resume' })} disabled={!!busy}>{busy === 'resume' ? 'Starting...' : 'Start'}</button>
-          </div>)}
+
       </div>
       {!jobId && !jobs.length && <p className="muted small">Apply to or save a job, or open a job and choose "Take the skill test for this job", to get a test made from that job's description.</p>}
     </section>
@@ -233,15 +274,20 @@ export function Assessments() {
    /assessments/:id : the test while it runs, then the two options (Check result / Certificate).
 ------------------------------------------------------------------------------------------------ */
 export function AssessmentTake() {
+  const completed = useRef(null)
   const { id } = useParams()
   const { data, error, loading, reload } = useFetch(`/assessments/${id}`)
   if (loading) return <Skeleton n={3} />
   if (error) return <ErrorBox error={error} retry={reload} />
-  if (data.status === 'in_progress') return <TestRunner a={data} onDone={reload} />
-  return <Finished a={data} />
+  if (data.status === 'in_progress') return <TestRunner a={data} onDone={() => { completed.current = id; reload() }} />
+  return <Finished a={data} auto={completed.current === id} />
 }
 
 function TestRunner({ a, onDone }) {
+  useEffect(() => {
+    const face = new Image()
+    face.src = '/evaluator-gestures.png'
+  }, [])
   const [answers, setAnswers] = useState(() => Object.fromEntries(a.questions.filter((q) => q.selected !== null).map((q) => [q.id, q.selected])))
   const [i, setI] = useState(() => Math.max(0, a.questions.findIndex((q) => q.selected === null)))
   const [left, setLeft] = useState(a.seconds_left)
@@ -433,7 +479,8 @@ function TestRunner({ a, onDone }) {
   )
 }
 
-function Finished({ a }) {
+function Finished({ a, auto }) {
+  const { data } = useFetch(`/assessments/${a.id}/result`)
   return (
     <div className="as-finished">
       <div className="card as-done-head">
@@ -446,6 +493,7 @@ function Finished({ a }) {
           {a.ended_for === 'cheating' && <p className="small" style={{ color: '#c0392b' }}>This test was ended because you left the test page {a.violations} times. The answers saved until then were graded.</p>}
         </div>
       </div>
+      {data && <AIAvatar key={a.id} result={data} auto={auto} />}
       <div className="as-choices">
         <Link to={`/assessments/${a.id}/result`} className="card as-choice">
           <span className="as-ico" aria-hidden="true">📊</span>
@@ -482,7 +530,8 @@ export function AssessmentResult() {
   if (error) return <ErrorBox error={error} retry={reload} />
   const review = r.review.filter((x) => filter === 'all' || (filter === 'wrong' ? !x.correct : x.correct))
   const retake = async () => {
-    try { const s = await api('/assessments/start', { method: 'POST', body: { role: r.role, subject: r.subject } }); nav(`/assessments/${s.id}`) } catch (e) { toast(e.message) }
+    const body = r.role === 'resume' ? { mode: 'resume' } : { role: r.role, subject: r.subject }
+    try { const s = await api('/assessments/start', { method: 'POST', body }); nav(`/assessments/${s.id}`) } catch (e) { toast(e.message) }
   }
 
   return (
@@ -508,6 +557,7 @@ export function AssessmentResult() {
         </div>
       </div>
 
+      <AIAvatar key={id} result={r} />
       <div className="grid g2" style={{ marginTop: 14 }}>
         <div className="card as-strong">
           <h2>💪 Strong topics</h2>

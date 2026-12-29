@@ -13,7 +13,7 @@ from app import ai
 from app.core import current_user, get_db, optional_user, require_role, settings
 from app.models import Application, CandidateProfile, Company, ConversationPin, Job, JobAlert, Message, Notification, User
 from app.routers.jobs import apply_filters, public_jobs, run_search
-from app.services import job_dict, notify, send_email
+from app.services import job_dict, notify, send_email, whatsapp_update
 
 router = APIRouter(prefix="/api", tags=["social"])
 
@@ -194,6 +194,7 @@ def _email_message_alert(db: Session, sender: User, rec: User, text: str, job_id
              f"Reply here: {settings.PUBLIC_URL.rstrip('/')}{link}", "",
              "You got this email because someone messaged you on Awake India Jobs."]
     send_email(db, rec.email, f"New message from {who}", "\n".join(lines))
+    whatsapp_update(db, rec, "", "", link, "message")
 
 
 @router.get("/messages/threads")

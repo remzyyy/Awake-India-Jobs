@@ -1,6 +1,7 @@
 // Redesigned public home page ("hi-fi"). The old one stays in Home.jsx: set USE_HIFI_HOME = false there to switch back.
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Impact } from './Placements'
 import { api, useAuth, useFetch } from '../api'
 import { Empty, ErrorBox, JobCard, Skeleton } from '../components/ui'
 import SearchField from '../components/SearchField'
@@ -171,6 +172,7 @@ export default function HomeHifi() {
         </ol>
       </section>
 
+      <Impact />
       <section className="hx-latest">
         <div className="hx-sec-head"><h2>Latest jobs</h2><Link to="/jobs">See all jobs</Link></div>
         <ErrorBox error={latest.error} retry={latest.reload} />

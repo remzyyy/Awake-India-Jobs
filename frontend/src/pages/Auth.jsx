@@ -21,6 +21,11 @@ export function Login({ employer = false, jobSeeker = false, postJob = false, in
   const pkReady = passkeySupported()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const done = (s) => {
+    if (s.otp_required) {
+      setF(prev => ({...prev, email:s.email, code:'', password:''}))
+      setSent(s)
+      return
+    }
     if (employer && s.user.role !== 'recruiter') {
       setErr('Use an employer account to post and manage jobs.')
       return
@@ -37,11 +42,20 @@ export function Login({ employer = false, jobSeeker = false, postJob = false, in
     try {
       if (mode === 'password' && !sent) {
         const r = await api('/auth/login', { method: 'POST', body: { email: f.email, password: f.password } })
-        if (r.otp_required) setSent(r); else done(r)
+        done(r)
       } else if (!sent) setSent(await api('/auth/otp/request', { method: 'POST', body: { email: f.email } }))
       else done(await api('/auth/otp/verify', { method: 'POST', body: { email: f.email, code: f.code } }))
     } catch (x) { setErr(x.message) }
     setBusy(false)
+  }
+  async function resend() {
+    setBusy(true)
+    setErr('')
+    setF(prev => ({...prev, code:''}))
+    try {
+      const r = await api('/auth/otp/request', {method:'POST', body:{email:f.email}})
+      setSent({...r, message:'A new code was sent to your email. Only the latest code works'})
+    } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
   async function passkey() {
     setErr(''); setBusy(true)
@@ -60,12 +74,16 @@ export function Login({ employer = false, jobSeeker = false, postJob = false, in
       <div className="tabs" role="tablist"><button type="button" role="tab" className={mode === 'password' ? 'on' : ''} onClick={() => { setMode('password'); setSent(null) }}>Password</button><button type="button" role="tab" className={mode === 'otp' ? 'on' : ''} onClick={() => { setMode('otp'); setSent(null) }}>Email OTP</button></div>
       {loc.state?.notice && !sent && <div className="alert ok">{loc.state.notice}</div>}
       <form onSubmit={submit}>
-        <Field label="Email"><input type="email" required value={f.email} onChange={set('email')} autoComplete="email" /></Field>
+        <Field label="Email"><input type="email" required readOnly={!!sent} value={f.email} onChange={set('email')} autoComplete="email" /></Field>
         {mode === 'password' && !sent && <Field label="Password"><PasswordInput required value={f.password} onChange={set('password')} autoComplete="current-password" autoFocus={inDialog || jobSeeker} /></Field>}
-        {sent && (<><div className="alert ok">{sent.message}. A login confirmation email follows after you verify.</div><Field label="6-digit code"><input inputMode="numeric" maxLength={6} required value={f.code} onChange={set('code')} autoComplete="one-time-code" /></Field></>)}
+        {sent && (<><div className="alert ok">{sent.message}. Check <strong>{f.email}</strong>. The code expires in 10 minutes.</div><Field label="6-digit code"><input disabled={busy} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required value={f.code} onChange={set('code')} autoComplete="one-time-code" /></Field></>)}
         {err && <div className="alert error" role="alert">{err}</div>}
         <button className="btn" style={{ width: '100%', marginTop: 16 }} disabled={busy}>{busy ? 'Please wait…' : mode === 'otp' && !sent ? 'Send code' : sent ? 'Verify & log in' : 'Log in'}</button>
       </form>
+      {sent && <div className="spread">
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={resend}>Resend code</button>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setSent(null); setErr(''); setF({...f,code:''}) }}>Change email</button>
+      </div>}
       {mode === 'password' && !sent && <p className="small" style={{ textAlign: 'right', margin: '10px 0 0' }}><Link to="/forgot-password" state={{ email: f.email }}>Forgot password?</Link></p>}
       {pkReady && !sent && (<>
         <div className="small muted" style={{ textAlign: 'center', margin: '16px 0 8px' }}>or</div>
@@ -202,7 +220,7 @@ export function Register({ employer = false, jobSeeker = false }) {
       <p className="muted">{sent.message}. Enter it below to finish creating your account. Check your spam folder if you don't see it.</p>
       {sent.dev_code && <div className="alert ok small">Test mode: your code is <strong>{sent.dev_code}</strong></div>}
       <form onSubmit={submit}>
-        <Field label="6-digit code"><input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" style={{ letterSpacing: 6, fontSize: 20, textAlign: 'center' }} /></Field>
+        <Field label="6-digit code"><input disabled={busy} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" style={{ letterSpacing: 6, fontSize: 20, textAlign: 'center' }} /></Field>
         {err && <div className="alert error" role="alert">{err}</div>}
         <button className="btn" style={{ width: '100%', marginTop: 16 }} disabled={busy || code.length !== 6}>{busy ? 'Verifying…' : 'Verify & create account'}</button>
       </form>

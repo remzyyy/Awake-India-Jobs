@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, getToken, toast, useAuth, useFetch } from '../api'
 import { Avatar, ErrorBox, Field, Skeleton, fmtDate } from '../components/ui'
+import CareerGoal from '../components/CareerGoal'
 import PayModal, { fmtPay } from '../components/PayModal'
 import GithubVerify from '../components/GithubVerify'
 import VoiceProfile from '../components/VoiceProfile'
@@ -182,6 +183,7 @@ export default function Profile() {
             <input type="file" accept=".pdf,.docx" onChange={upload} disabled={uploading} aria-label="Upload resume" />
             {File}<strong>{uploading ? 'Reading your resume…' : 'Upload a resume'}</strong><span className="small muted">PDF or DOCX, up to 5 MB. We read it and offer to fill your profile.</span>
           </label>
+          {resumes.data?.[0]?.career && <CareerGoal key={resumes.data[0].id} resume={resumes.data[0]} onSaved={resumes.reload} />}
           {parsed && (
             <div className="card" style={{ borderColor: 'var(--accent)' }}>
               <h3>We found this in {parsed.filename}</h3>

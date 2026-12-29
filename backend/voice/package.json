@@ -1,0 +1,12 @@
+{
+  "name": "wapnix-voice-server-handoff",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Gemini voice WebSocket server and integration client",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file=.env voice-server.cjs",
+    "test": "node --test test_voice.cjs"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
