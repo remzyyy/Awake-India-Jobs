@@ -121,3 +121,12 @@ With the API running, a worker checks for due messages every 15 minutes using In
 Set PUBLIC_URL to the deployed frontend origin. Email uses the existing SMTP outbox. WhatsApp requires the candidate's opt-in and phone number, WHATSAPP_PHONE_ID and WHATSAPP_TOKEN. For template delivery configure WHATSAPP_PLACEMENT_TEMPLATE and WHATSAPP_PLACEMENT_LANGUAGE (default en) with an approved three-field body taking the title, message and private record URL in that order. Without a template the existing text channel is used. Check the admin outbox for delivery status. Test with dedicated accounts before enabling live traffic.
 
 Run the placement tests from backend using the project virtual environment and `python -m pytest tests/test_zz_placements.py` with a fresh temporary directory. Tests use a separate SQLite database and disabled messaging.
+
+
+## Completed by-
+```bash
+Rameez Siddiqui
+Gmail - rameezsid1234@gmail.com
+PHONE - 7428842647
+IIIT BHUBANESWAR
+```
