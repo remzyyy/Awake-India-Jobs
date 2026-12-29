@@ -9,6 +9,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
+COPY voice/languages.json ./voice/languages.json
 
 RUN useradd --create-home appuser && mkdir -p /app/uploads && chown -R appuser /app
 USER appuser
