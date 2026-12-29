@@ -97,14 +97,6 @@ Without Docker the backend uses SQLite (`awake.db`) unless `DATABASE_URL` is set
 
 
 
-## Completed by-
-```bash
-Rameez Siddiqui
-Gmail - rameezsid1234@gmail.com
-PHONE - 7428842647
-IIIT BHUBANESWAR
-```
-
 ## Placement tracker
 
 Visit `/placements` after signing in. Each role sees its own tools.
