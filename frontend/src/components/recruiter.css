@@ -1,0 +1,14 @@
+
+.rp {--primary:#065bec;--primary-hover:#0044bc;--border:color-mix(in srgb,var(--surface) 80%,#486398);--blue:color-mix(in srgb,var(--surface) 86%,#368eff);--ink:color-mix(in srgb,var(--text) 33%,#1680ff);font:14px/1.4 Arial,sans-serif}
+.shell.has-sidebar > main.container.rp {max-width:1700px;padding:20px}
+.shell.has-sidebar > main.container.rp:has(.talent-page) {padding:12px 14px 90px}
+.rp-line {display:flex;align-items:center;gap:10px}
+.rp .btn {border-radius:7px;background-image:none;box-shadow:none;min-height:36px;font-size:14px}
+.rp .btn:not(.secondary,.ghost,.danger){color:white}
+.rp-line {justify-content:space-between;flex-wrap:wrap;margin-block:10px}
+.rp-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px;margin:20px 0}
+.rp-metrics .card {margin:0}
+
+@media(max-width:790px) {
+  .shell.has-sidebar > main.container.rp {padding:12px 12px 100px}
+}

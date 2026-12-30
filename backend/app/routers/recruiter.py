@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import ai
 from app.core import get_db, require_role, settings
 from app.insights import REASONS, rejection_feedback
-from app.models import (STATUSES, Interview, Application, ApplicationStatusHistory, CandidateProfile, CandidateSkill, Company, Job, Resume, Skill, User)
+from app.models import (ResumeShare, can_share_resume, TalentLibrary, STATUSES, Interview, Application, ApplicationStatusHistory, CandidateProfile, CandidateSkill, Company, Job, Resume, Skill, User)
 from app.routers.jobs import public_jobs
 from app.services import (photo_url, audit, fan_out_job_alerts, get_profile, job_dict, jskills, notify, pskills, refresh_job_embedding, set_job_skills, set_status)
 
@@ -454,14 +454,95 @@ def shortlist(job_id: int, user: User = Depends(rec), db: Session = Depends(get_
     return out
 
 
+def talent_category(profile, skills):
+    from app.assessment_fit import subject_hits
+    subjects = set(subject_hits(profile.headline or "", sorted(skills)))
+    business = {"sales", "digital-marketing", "accounting", "customer-support", "hr"}
+    if subjects - business - {"excel-office", "communication", "aptitude"}:
+        return "tech"
+    if subjects & business:
+        return "non_tech"
+    return "other"
+
+
+def shared_file(db, profile, company):
+    if not can_share_resume(profile, company):
+        return None
+    share = db.get(ResumeShare, (profile.user_id, company.id))
+    r = db.get(Resume, share.resume_id) if share else None
+    return r if r and r.user_id == profile.user_id and os.path.isfile(r.path) else None
+
+
+@router.get("/candidates/{candidate_id}/resume")
+def shared_resume(candidate_id: int, user: User = Depends(rec), db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    profile = db.query(CandidateProfile).filter_by(user_id=candidate_id).first()
+    r = shared_file(db, profile, my_company(db, user))
+    if not r:
+        raise HTTPException(404, "Resume is not shared with your company")
+    return FileResponse(r.path, filename=r.filename, headers={"Cache-Control": "private, no-store"})
+
+
+def talent_details(db, profile, company):
+    if company.blind_mode:
+        return {}
+    # Sharing a document does not separately release private contact fields.
+    shared = shared_file(db, profile, company)
+    application = (db.query(Application).join(Job).filter(Job.company_id == company.id,
+                   Application.candidate_id == profile.user_id, Application.status != "Withdrawn")
+                   .order_by(Application.id.desc()).first())
+    return {"summary": profile.summary, "experience": profile.experience or [],
+            "education": profile.education or [], "projects": profile.projects or [],
+            "phone": profile.user.phone if application else "",
+            "email": profile.user.email if application else "",
+            "shared_resume": shared.filename if shared else None,
+            "resume_application": application.id if application and application.resume_id else None}
+
+
+class LibraryIn(BaseModel):
+    shortlist: List[int] = Field(max_length=2000)
+    searches: List[dict[str, str]] = Field(max_length=100)
+
+
+@router.get("/talent-library")
+def library(user: User = Depends(rec), db: Session = Depends(get_db)):
+    row = db.get(TalentLibrary, user.id)
+    return {"shortlist": row.shortlist, "searches": row.searches} if row else {"shortlist": [], "searches": []}
+
+
+@router.put("/talent-library")
+def save_library(body: LibraryIn, user: User = Depends(rec), db: Session = Depends(get_db)):
+    fields = {"q","role","skills","location","category","min_exp","max_exp","min_salary","max_salary","job_id"}
+    if any(k not in fields or len(v) > 300 for s in body.searches for k,v in s.items()):
+        raise HTTPException(422, "Invalid search filters")
+    row = db.get(TalentLibrary, user.id) or TalentLibrary(recruiter_id=user.id)
+    row.shortlist = list(dict.fromkeys(body.shortlist))
+    row.searches = body.searches
+    db.add(row)
+    db.commit()
+    return library(user, db)
+
+
 @router.get("/candidates")
-def search_candidates(q: str = "", skills: str = "", location: str = "", min_exp: Optional[float] = None, max_exp: Optional[float] = None,
+def search_candidates(shortlisted: bool = False, sort: str = Query("match", pattern="^(match|experience|name|recent)$"),
+                      category: str = Query("", pattern="^(|tech|non_tech|other)$"), role: str = "",
+                      min_salary: Optional[float] = Query(None, ge=0), max_salary: Optional[float] = Query(None, ge=0),
+                      q: str = "", skills: str = "", location: str = "", min_exp: Optional[float] = None, max_exp: Optional[float] = None,
                       job_id: Optional[int] = None, page: int = Query(1, ge=1), user: User = Depends(rec), db: Session = Depends(get_db)):
     """Candidate search. Only profiles with visibility on are returned. Sorted by AI match when job_id is given, else by relevance."""
     comp = my_company(db, user)
     cname = (comp.name or "").strip().lower()
     blind = bool(comp.blind_mode)
-    qs = db.query(CandidateProfile).filter(CandidateProfile.visible == True)  # noqa: E712
+    qs = db.query(CandidateProfile).join(User).filter(CandidateProfile.visible.is_(True), User.is_active.is_(True))
+    if shortlisted:
+        qs = qs.filter(CandidateProfile.user_id.in_(library(user, db)["shortlist"]))
+    if min_salary is not None:
+        qs = qs.filter(CandidateProfile.expected_ctc >= min_salary)
+    if max_salary is not None:
+        qs = qs.filter(CandidateProfile.expected_ctc <= max_salary)
+    if (min_salary is not None and max_salary is not None and min_salary > max_salary) or (
+            min_exp is not None and max_exp is not None and min_exp > max_exp):
+        raise HTTPException(422, "Minimum must not exceed maximum.")
     if location:
         qs = qs.filter(func.lower(CandidateProfile.location).like(f"%{location.lower()}%"))
     if min_exp is not None:
@@ -472,10 +553,20 @@ def search_candidates(q: str = "", skills: str = "", location: str = "", min_exp
     job = my_job(db, user, job_id) if job_id else None
     jsk = jskills(job) if job else []
     results = []
-    for p in qs.limit(500).all():
+    profiles = {}
+    locations = set()
+    for p in qs.order_by(CandidateProfile.user_id).yield_per(200):
         have = set(pskills(p))
         if cname and (cname in [b.strip().lower() for b in (p.blocked_companies or [])] or cname == (p.current_employer or "").strip().lower()):
             continue  # candidate hid their profile from this company (or their current employer)
+        if category and talent_category(p, have) != category:
+            continue
+        titles = [p.headline or "", *(p.pref_job_titles or [])]
+        if role and not any(term.strip().lower() in " ".join(titles).lower() for term in role.split(",") if term.strip()):
+            continue
+        profiles[p.user_id] = p
+        if p.location:
+            locations.add(p.location)
         if want and not set(want) <= have:
             continue
         if q:
@@ -492,10 +583,15 @@ def search_candidates(q: str = "", skills: str = "", location: str = "", min_exp
                         "experience_years": p.experience_years, "expected_ctc": p.expected_ctc, "photo_url": "" if blind or p.hide_photo else photo_url(p),
                         "skills": sorted(have), "score": score, "reason": why, "verified": bool(p.github_verified),
                         "verified_skills": (p.verified_skills or []) if p.github_verified else [], "github_score": p.github_score if p.github_verified else None,
-                        "projects": (p.projects or [])[:2], "open_to_messages": p.allow_messages is not False})
-    results.sort(key=lambda r: -r["score"])
-    per = 12
-    return {"items": results[(page - 1) * per: page * per], "total": len(results), "page": page, "pages": max(1, -(-len(results) // per))}
+                        "projects": [{"title": x.get("title","")} for x in (p.projects or [])[:2]], "open_to_messages": p.allow_messages is not False})
+    order = {"match": lambda r: -r["score"], "experience": lambda r: -(r["experience_years"] or 0),
+             "name": lambda r: r["name"].casefold(), "recent": lambda r: -r["id"]}
+    results.sort(key=order[sort])
+    per = 20
+    items = results[(page - 1) * per: page * per]
+    for item in items:
+        item.update(talent_details(db, profiles[item["id"]], comp))
+    return {"items": items, "locations": sorted(locations), "total": len(results), "page": page, "pages": max(1, -(-len(results) // per))}
 
 
 @router.get("/analytics")

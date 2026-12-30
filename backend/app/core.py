@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./awake.db"
     SECRET_KEY: str = "dev-secret-change-me-in-production-0123456789"
     TOKEN_MINUTES: int = 60 * 24
+    RESUME_QUESTIONS: str = "15"
+    AI_PROVIDER: str = "gpt"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
     OPENAI_BASE_URL: str = ""  # optional: any OpenAI-compatible API, e.g. Gemini https://generativelanguage.googleapis.com/v1beta/openai/ or Groq https://api.groq.com/openai/v1

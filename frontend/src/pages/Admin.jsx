@@ -1,10 +1,11 @@
+import {CompanyJobs, CompanyLogin, Config} from './AdminTools'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, toast, useFetch } from '../api'
 import { Empty, ErrorBox, Pager, Skeleton, fmtDate } from '../components/ui'
 import { STATUS, Thread, TicketRow } from './Help'
 
-const TABS = ['Overview', 'Support', 'Companies', 'Jobs', 'Job sources', 'Users', 'Payments', 'Audit log', 'Emails']
+const TABS = ['Overview', 'Config', 'Support', 'Companies', 'Jobs', 'Job sources', 'Users', 'Payments', 'Audit log', 'Emails']
 
 export default function Admin() {
   const [sp, setSp] = useSearchParams()
@@ -14,7 +15,7 @@ export default function Admin() {
     <>
       <div className="spread"><h1>Admin panel</h1><Link className="btn" to="/placements">Placement analytics & verification</Link></div>
       <div className="tabs" role="tablist">{TABS.map((t) => <button key={t} role="tab" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
-      {tab === 'Overview' && <Overview />}{tab === 'Support' && <Support />}{tab === 'Companies' && <Companies />}{tab === 'Jobs' && <JobsMod />}{tab === 'Job sources' && <JobSources />}{tab === 'Users' && <Users />}{tab === 'Payments' && <PaymentConfig />}{tab === 'Audit log' && <Audit />}{tab === 'Emails' && <Emails />}
+      {tab === 'Overview' && <Overview />}{tab === 'Config' && <Config />}{tab === 'Support' && <Support />}{tab === 'Companies' && <Companies />}{tab === 'Jobs' && <JobsMod />}{tab === 'Job sources' && <JobSources />}{tab === 'Users' && <Users />}{tab === 'Payments' && <PaymentConfig />}{tab === 'Audit log' && <Audit />}{tab === 'Emails' && <Emails />}
     </>
   )
 }
@@ -45,12 +46,13 @@ function Companies() {
   }
   return (
     <>
+      <CompanyLogin reload={reload}/>
       <select style={{ width: 'auto', marginBottom: 12 }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All employers</option><option value="approved">Active</option><option value="rejected">Blocked</option></select>
       <ErrorBox error={error} retry={reload} />
       {loading ? <Skeleton /> : !data?.length ? <Empty icon="✅" title="Nothing here">No companies with this status.</Empty> : data.map((c) => (
         <div className="card" key={c.id}><div className="spread"><div><h3>{c.name} <span className={`chip ${c.status === 'approved' ? 'ok' : c.status === 'rejected' ? 'bad' : 'warn'}`}>{c.status}</span></h3>
           <div className="small muted">{c.industry} · {c.location} · {c.website || 'no website'} · {c.jobs} jobs</div><div className="small">Owner: {c.owner.name} ({c.owner.email})</div></div>
-          <div className="row nogrow">{c.status === 'rejected' && <button className="btn sm" onClick={() => review(c.id, true)}>Unblock</button>}{c.status !== 'rejected' && <button className="btn danger sm" onClick={() => review(c.id, false)}>Block</button>}</div></div></div>))}
+          <div className="row nogrow">{c.status === 'rejected' && <button className="btn sm" onClick={() => review(c.id, true)}>Unblock</button>}{c.status !== 'rejected' && <button className="btn danger sm" onClick={() => review(c.id, false)}>Block</button>}</div></div><CompanyJobs company={c}/></div>))}
     </>
   )
 }

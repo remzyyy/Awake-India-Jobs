@@ -565,3 +565,26 @@ class AppSetting(Base):
     key = Column(String, primary_key=True)
     value = Column(Text, default="")
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class TalentLibrary(Base):
+    __tablename__ = "talent_libraries"
+    recruiter_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    shortlist = Column(JSON, nullable=False, default=list)
+    searches = Column(JSON, nullable=False, default=list)
+
+
+class ResumeShare(Base):
+    __tablename__ = "resume_shares"
+    candidate_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    resume_id = Column(Integer, ForeignKey("resumes.id", ondelete="CASCADE"), nullable=False)
+
+
+def can_share_resume(profile, company):
+    if not profile or not company or company.status != "approved" or not company.owner_id:
+        return False
+    name = company.name.strip().lower()
+    return (profile.visible and profile.user.is_active and not company.blind_mode
+            and name != (profile.current_employer or "").strip().lower()
+            and name not in [b.strip().lower() for b in (profile.blocked_companies or [])])

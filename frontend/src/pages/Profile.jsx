@@ -46,6 +46,43 @@ function Accordion({ icon, title, summary, children }) {
   )
 }
 
+function ResumeSharing({resume,refresh}) {
+  const [query,setQuery]=useState('')
+  const [companies,setCompanies]=useState([])
+  const [busy,setBusy]=useState(false)
+  useEffect(()=>{
+    let live=true
+    setCompanies([])
+    if(query.trim().length<2) return
+    const timer=setTimeout(()=>api('/candidate/resume-companies?q='+encodeURIComponent(query.trim()))
+      .then(rows=>{if(live) setCompanies(rows)}).catch(e=>{if(live) toast(e.message)}),300)
+    return ()=>{live=false;clearTimeout(timer)}
+  },[query])
+  async function change(company,grant) {
+    if(grant && !window.confirm('Share '+resume.filename+' with '+company.name+'? They can read and download it, including contact details inside. This replaces your previous direct share with this company.')) return
+    setBusy(true)
+    try {
+      await api('/candidate/resumes/'+resume.id+'/share/'+company.id,{method:grant?'PUT':'DELETE'})
+      toast(grant?'Resume shared':'Direct sharing stopped')
+      refresh()
+    } catch(e){toast(e.message)} finally {setBusy(false)}
+  }
+  return <>
+    {resume.shared_with?.map(c=><div className="spread" key={c.id}>
+      <span>Shared with {c.name}</span>
+      <button type="button" className="btn secondary sm" disabled={busy} onClick={()=>change(c,false)}>Stop sharing</button>
+    </div>)}
+    <details style={{marginTop:10}}>
+      <summary style={{cursor:'pointer'}}>Share resume with a company</summary>
+      <p className="small muted">Share this file in Find talent without applying. Stopping direct sharing does not remove copies already downloaded or sent with applications.</p>
+      <input aria-label="Company name" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search company name"/>
+      {companies.map(c=><div className="spread" key={c.id}>{c.name} {c.location}
+        <button type="button" className="btn sm" disabled={busy} onClick={()=>change(c,true)}>Share resume</button>
+      </div>)}
+    </details>
+  </>
+}
+
 function VisibilityMenu({ visible, onChange }) {
   const [open, setOpen] = useState(false)
   const ref = useRef()
@@ -195,6 +232,7 @@ export default function Profile() {
             <div className="card resume-card" key={r.id}>
               <div className="spread"><div className="row nogrow" style={{ flexWrap: 'nowrap' }}><span className="muted">{File}</span><div><strong>{r.filename}</strong><div className="muted small">Uploaded {fmtDate(r.created_at)} · {r.words} words</div></div></div>
                 <div className="row nogrow"><button className="btn secondary sm" onClick={() => viewResume(r.id)}>View</button><button className="btn secondary sm" onClick={() => autofill(r.id)}>Fill profile</button><button className="btn ghost sm" onClick={() => removeResume(r.id)}>Delete</button></div></div>
+              <ResumeSharing resume={r} refresh={resumes.reload}/>
               {r.skills.length > 0 && <div style={{ marginTop: 8 }}>{r.skills.map((s) => <span key={s} className="chip">{s}</span>)}</div>}
             </div>))}
         </section>

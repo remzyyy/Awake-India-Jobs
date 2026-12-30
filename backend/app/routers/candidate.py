@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import uuid
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import ai, career
 from app.core import get_db, require_role, settings
-from app.models import (CompanyReview, JobDismissal, Application, ApplicationStatusHistory, CandidateProfile, JobAlert, Message, Notification, Resume,
+from app.models import (ResumeShare, Company, can_share_resume, CompanyReview, JobDismissal, Application, ApplicationDraft, MockInterview, ApplicationStatusHistory, CandidateProfile, JobAlert, Message, Notification, Resume,
                         SavedJob, User)
 from app.services import (normalize_phone, photo_url, completeness, get_profile, job_dict, jskills, pskills, refresh_profile_embedding, set_profile_skills)
 
@@ -154,9 +155,44 @@ def resume_file(rid: int, user: User = Depends(cand), db: Session = Depends(get_
 def list_resumes(user: User = Depends(cand), db: Session = Depends(get_db)):
     rows = db.query(Resume).filter(Resume.user_id == user.id).order_by(Resume.id.desc()).all()
     profile = db.query(CandidateProfile).filter_by(user_id=user.id).first()
-    return [{"career": career.inspect_resume(r, profile) if r is rows[0] else None,
+    shared = {}
+    for link, company in db.query(ResumeShare, Company).join(Company, Company.id == ResumeShare.company_id).filter(
+            ResumeShare.candidate_id == user.id).all():
+        shared.setdefault(link.resume_id, []).append({"id": company.id, "name": company.name})
+    return [{"shared_with": shared.get(r.id, []), "career": career.inspect_resume(r, profile) if r is rows[0] else None,
              "id": r.id, "filename": r.filename, "created_at": r.created_at, "skills": (r.parsed or {}).get("skills", [])[:8],
              "words": len((r.text or "").split())} for r in rows]
+
+
+@router.get("/resume-companies")
+def resume_companies(q: str, user: User = Depends(cand), db: Session = Depends(get_db)):
+    if len(q.strip()) < 2:
+        return []
+    rows = db.query(Company).filter(Company.owner_id.isnot(None), Company.status == "approved",
+                                    Company.name.icontains(q.strip(), autoescape=True)).limit(10)
+    return [{"id": c.id, "name": c.name, "location": c.location} for c in rows]
+
+
+@router.put("/resumes/{rid}/share/{company_id}")
+def share_resume(rid: int, company_id: int, user: User = Depends(cand), db: Session = Depends(get_db)):
+    r = db.get(Resume, rid)
+    if not r or r.user_id != user.id or not os.path.isfile(r.path):
+        raise HTTPException(404, "Resume file not found")
+    profile = db.query(CandidateProfile).filter_by(user_id=user.id).first()
+    if not can_share_resume(profile, db.get(Company, company_id)):
+        raise HTTPException(403, "Check profile visibility, blocked companies and company screening settings.")
+    link = db.get(ResumeShare, (user.id, company_id)) or ResumeShare(candidate_id=user.id, company_id=company_id)
+    link.resume_id = rid
+    db.add(link)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/resumes/{rid}/share/{company_id}")
+def unshare_resume(rid: int, company_id: int, user: User = Depends(cand), db: Session = Depends(get_db)):
+    db.query(ResumeShare).filter_by(candidate_id=user.id, company_id=company_id, resume_id=rid).delete()
+    db.commit()
+    return {"ok": True}
 
 
 @router.delete("/resumes/{rid}")
@@ -164,14 +200,21 @@ def delete_resume(rid: int, user: User = Depends(cand), db: Session = Depends(ge
     r = db.get(Resume, rid)
     if not r or r.user_id != user.id:
         raise HTTPException(404, "Resume not found")
-    for a in db.query(Application).filter(Application.resume_id == rid).all():
-        a.resume_id = None
-    try:
-        os.remove(r.path)
-    except OSError:
-        pass
+    # Detach references without deleting applications, drafts or interview history.
+    path = r.path
+    db.query(ResumeShare).filter_by(resume_id=rid).delete()
+    for model in (Application, ApplicationDraft, MockInterview):
+        db.query(model).filter(model.resume_id == rid).update({model.resume_id: None})
     db.delete(r)
     db.commit()
+    # A failed commit must leave the uploaded document intact.
+    if path:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass  # A previous failed delete may already have removed the file.
+        except OSError:
+            logging.getLogger(__name__).exception("Unable to remove stored resume %s", rid)
     return {"ok": True}
 
 

@@ -121,6 +121,9 @@ function ForYou({ jobId }) {
             <div id="resume-test" className="spread"><strong>{d.resume_test.goal?.label || 'Based on your resume'}</strong>{best(d.resume_test.best)}</div>
             {d.resume_test.goal && <p>{d.resume_test.goal.role} &middot; {d.resume_test.goal.level} {d.resume_test.goal.focus && ' - ' + d.resume_test.goal.focus}</p>}
             <SubjectChips subjects={d.resume_test.subjects} />
+            <strong>{d.resume_test.count} questions &middot; 60 seconds each</strong>
+            <span>{d.resume_test.years} years of experience &middot; {d.resume_test.difficulty} for existing skills</span>
+            <span className="small muted">Up to {d.resume_test.count} minutes. Each question locks when you move on or time runs out. You cannot go back.</span>
             {latest && <a href="#assessment-goal">{dirty ? 'Save your changes above before starting' : 'Edit career goal'}</a>}
             <span className="muted small">Unlimited attempts. {d.resume_test.goal ? 'Practise your target role using your resume experience.' : 'Questions follow the skills on your resume.'}</span>
             <button className="btn secondary" onClick={() => start('resume', { mode: 'resume' })} disabled={!!busy || dirty || refreshing || uploading}>{busy === 'resume' ? 'Starting...' : 'Start'}</button>
@@ -193,7 +196,7 @@ export function Assessments() {
     <>
       <div className="as-hero">
         <h1>Skill assessment</h1>
-        <p className="muted">Answer 15 questions in {data?.minutes ?? 15} minutes (1 minute per question), chosen from the job you want and your resume. Then see your strong and weak topics and download a certificate if you pass.</p>
+        <p className="muted">Choose a test based on your resume, a job or a skill. Then see your strong and weak topics and download a certificate if you pass.</p>
       </div>
       <ForYou jobId={params.get('job')} />
       <h2 className="as-step" style={{ marginTop: 10 }}>Practice by role and subject</h2>
@@ -289,8 +292,11 @@ function TestRunner({ a, onDone }) {
     face.src = '/evaluator-gestures.png'
   }, [])
   const [answers, setAnswers] = useState(() => Object.fromEntries(a.questions.filter((q) => q.selected !== null).map((q) => [q.id, q.selected])))
-  const [i, setI] = useState(() => Math.max(0, a.questions.findIndex((q) => q.selected === null)))
-  const [left, setLeft] = useState(a.seconds_left)
+  const [manualIndex, setI] = useState(() => Math.max(0, a.questions.findIndex((q) => q.selected === null)))
+  const [remaining, setLeft] = useState(a.seconds_left)
+  const deadline = useRef(Date.now() + a.seconds_left * 1000)
+  const i = a.per_question ? a.questions.length - Math.max(1, Math.ceil(remaining / 60)) : manualIndex
+  const left = a.per_question && remaining ? ((remaining - 1) % 60) + 1 : remaining
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const ref = useRef(answers)
@@ -380,19 +386,36 @@ function TestRunner({ a, onDone }) {
 
   useEffect(() => {
     // Count down from the server's figure, so a wrong clock on the device does not matter.
-    const end = Date.now() + a.seconds_left * 1000
+
     const t = setInterval(() => {
-      const s = Math.max(0, Math.round((end - Date.now()) / 1000))
+      const s = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))
       setLeft(s)
-      if (s === 0) { clearInterval(t); submitRef.current(true) }
-    }, 1000)
+      if (s === 0 && !sent.current) submitRef.current(true)
+    }, 250)
     return () => clearInterval(t)
-  }, [a.seconds_left])
+  }, [a.id])
+
+  async function nextQuestion() {
+    if (!a.per_question) return setI(i + 1)
+    setBusy(true)
+    try {
+      const r = await api('/assessments/' + a.id + '/advance', {
+        method: 'POST', body: { index: i, answers: { [q.id]: answers[q.id] } }
+      })
+      deadline.current = Date.now() + r.seconds_left * 1000
+      setLeft(r.seconds_left)
+    } catch (e) {
+      if (e.status === 409) onDone()
+      else toast(e.message)
+    } finally { setBusy(false) }
+  }
 
   async function pick(idx) {
     setAnswers((x) => ({ ...x, [q.id]: idx }))
     setSaving(true)
-    try { await api(`/assessments/${a.id}/answers`, { method: 'PUT', body: { answers: { [q.id]: idx } } }) } catch { /* the final submit sends every answer again */ }
+    try { await api(`/assessments/${a.id}/answers`, { method: 'PUT', body: { answers: { [q.id]: idx } } }) } catch {
+      if (a.per_question) toast('Answer could not be saved. Press Next before time runs out to retry.')
+    }
     setSaving(false)
   }
   function ask(msg) {
@@ -418,7 +441,7 @@ function TestRunner({ a, onDone }) {
           <div className="meter"><div style={{ width: `${(100 * done) / total}%` }} /></div>
           <span className="muted small">{done}/{total} answered{saving ? ' - saving...' : ''}</span>
         </div>
-        <div className={`as-timer ${left <= 120 ? 'low' : ''}`} role="timer" aria-live={left <= 60 ? 'polite' : 'off'} aria-label={`Time left ${mmss(left)}`}>⏱ {mmss(left)}</div>
+        <div className={`as-timer ${left <= (a.per_question ? 10 : 120) ? 'low' : ''}`} role="timer" aria-live={left <= 60 ? 'polite' : 'off'} aria-label={`Time left ${mmss(left)}`}>⏱ {mmss(left)}</div>
         <button className="btn sm secondary" onClick={endTest} disabled={busy}>End test</button>
       </div>
 
@@ -454,22 +477,23 @@ function TestRunner({ a, onDone }) {
           <div role="radiogroup" aria-label={`Question ${i + 1}`} className="as-options">
             {q.options.map((o, k) => (
               <label key={k} className={`as-opt ${answers[q.id] === k ? 'on' : ''}`}>
-                <input type="radio" name={q.id} checked={answers[q.id] === k} onChange={() => pick(k)} />
+                <input type="radio" name={q.id} disabled={busy || !left || (a.per_question && saving)} checked={answers[q.id] === k} onChange={() => pick(k)} />
                 <span className="as-letter">{'ABCD'[k]}</span><span>{o}</span>
               </label>))}
           </div>
           <div className="spread" style={{ marginTop: 18 }}>
-            <button className="btn secondary" onClick={() => setI(i - 1)} disabled={i === 0}>Previous</button>
-            {i < total - 1 ? <button className="btn" onClick={() => setI(i + 1)}>Next</button>
+            {a.per_question ? <span className="small muted">Next locks this answer</span> :
+              <button className="btn secondary" onClick={() => setI(i - 1)} disabled={i === 0}>Previous</button>}
+            {i < total - 1 ? <button className="btn" disabled={busy || saving} onClick={nextQuestion}>Next</button>
               : <button className="btn rb-green" onClick={finish} disabled={busy}>{busy ? 'Submitting...' : 'Submit assessment'}</button>}
           </div>
         </div>
 
         <aside className="card as-palette" aria-label="Questions">
-          <div className="muted small" style={{ marginBottom: 8 }}>Jump to question</div>
+          <div className="muted small" style={{ marginBottom: 8 }}>{a.per_question ? 'Question progress' : 'Jump to question'}</div>
           <div className="as-grid">
             {a.questions.map((x, k) => (
-              <button key={x.id} type="button" className={`${answers[x.id] !== undefined ? 'done' : ''} ${k === i ? 'cur' : ''}`} onClick={() => setI(k)}
+              <button key={x.id} type="button" className={`${answers[x.id] !== undefined ? 'done' : ''} ${k === i ? 'cur' : ''}`} disabled={a.per_question} onClick={() => setI(k)}
                 aria-label={`Question ${k + 1}${answers[x.id] !== undefined ? ', answered' : ''}`} aria-current={k === i ? 'step' : undefined}>{k + 1}</button>))}
           </div>
           <button className="btn rb-green" style={{ width: '100%', marginTop: 14 }} onClick={finish} disabled={busy}>Submit</button>

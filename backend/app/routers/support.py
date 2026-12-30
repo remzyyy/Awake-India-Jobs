@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import help_data
+from app.ai import provider
 from app.assistant import _hi
 from app.core import current_user, get_db, require_role, settings
 from app.models import SupportMessage, SupportTicket, User
@@ -102,7 +103,7 @@ def search_summary(q: str, hits: list) -> str:
     if key in _SUMMARY_CACHE:
         return _SUMMARY_CACHE[key]
     text = ""
-    if settings.OPENAI_API_KEY:
+    if provider()[0]:
         from app.ai import _llm_json
 
         ctx = "\n\n".join(f"{h['title']}\n{h['body']}" for h in hits[:3])
@@ -151,7 +152,7 @@ def _needs_team(text: str) -> Optional[str]:
 
 
 def _llm_answer(question: str, arts: list, hi: bool) -> Optional[dict]:
-    if not settings.OPENAI_API_KEY:
+    if not provider()[0]:
         return None
     from app.ai import _llm_json
 

@@ -90,7 +90,16 @@ Needs Docker Desktop. From this folder:
 ```
 docker compose up --build
 ```
-Open http://localhost:8080. This starts three containers: PostgreSQL 16, the FastAPI backend and the React frontend (nginx). Demo data is created on first start. Stop with `docker compose down` (add `-v` to also delete the database).
+Open http://localhost:8080. Compose runs PostgreSQL, FastAPI, nginx and an optional Gemini voice service. Demo data is created on first start. Stop with `docker compose down` to keep the database and uploads.
+
+For voice on a new machine, create a private `backend/voice/.env` file with these two settings before starting Compose.
+
+```dotenv
+GEMINI_API_KEY=
+VOICE_BRIDGE_TOKEN=
+```
+
+Use a Gemini Live API key and a separate random token generated with `python -c "import secrets; print(secrets.token_urlsafe(36))"`. Keep both out of Git. If the file already exists, reuse it. After changing credentials run `docker compose up -d --build backend voice frontend`. The voice service shares the backend's loopback network. Only nginx publishes a port. Check `docker compose ps -a` and `docker compose logs --tail 20 voice` if voice is unavailable. Without credentials the voice service exits and the rest of the site stays available.
 Razorpay keys can be set at any time from Admin panel > Payments, no restart needed.
 Without Docker the backend uses SQLite (`awake.db`) unless `DATABASE_URL` is set.
 

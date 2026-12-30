@@ -17,3 +17,5 @@ reportlab
 psycopg2-binary
 
 websockets>=14
+
+cryptography

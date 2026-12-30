@@ -13,6 +13,9 @@ import random
 import secrets
 from datetime import datetime, timedelta
 from typing import Dict
+import math
+from app.core import settings
+from app import experience_test as experience
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -95,13 +98,24 @@ def finish(db: Session, a: AssessmentAttempt, timed_out: bool = False):
     db.commit()
 
 
+def timed(a):
+    return bool(a.items and a.items[0].get("per_question"))
+
+
+def clock(a):
+    # Advancing early removes unused seconds from the final deadline.
+    seconds = max(0, math.ceil((a.expires_at - datetime.utcnow()).total_seconds()))
+    index = len(a.items) - math.ceil(seconds / SECONDS_PER_QUESTION)
+    return index, seconds
+
+
 def close_if_over(db: Session, a: AssessmentAttempt):
-    if a.status == "in_progress" and datetime.utcnow() > a.expires_at + GRACE:
+    if a.status == "in_progress" and datetime.utcnow() > a.expires_at + (timedelta() if timed(a) else GRACE):
         finish(db, a, timed_out=True)
 
 
 def mine(db: Session, user: User, attempt_id: int) -> AssessmentAttempt:
-    a = db.get(AssessmentAttempt, attempt_id)
+    a = db.get(AssessmentAttempt, attempt_id, with_for_update=True)
     if not a or a.user_id != user.id:
         raise HTTPException(404, "Assessment not found")
     close_if_over(db, a)
@@ -161,7 +175,7 @@ def for_me(user: User = Depends(cand), db: Session = Depends(get_db)):
         pl["subjects"] = goal["subjects"]
     has_cv = bool(cv_text.strip() or cv_skills)
     return {"has_resume": r is not None, "resume_skills": pl["resume_skills"], "jobs": jobs, "minutes": MINUTES, "pass_percent": PASS_PERCENT,
-            "resume_test": {"available": has_cv, "goal": goal and {k: goal[k] for k in ("label","role","level","focus")}, "subjects": [{k: x[k] for k in ("name", "why", "resume")} for x in pl["subjects"]] if has_cv else [],
+            "resume_test": {"available": has_cv, "count": int(settings.RESUME_QUESTIONS), **experience.profile(p, r), "goal": goal and {k: goal[k] for k in ("label","role","level","focus")}, "subjects": [{k: x[k] for k in ("name", "why", "resume")} for x in pl["subjects"]] if has_cv else [],
                             "best": best.get(goal["subject"] if goal else "resume")}}
 
 
@@ -263,7 +277,7 @@ def job_plan(job: Job, cv_text: str, cv_skills: list) -> dict:
 
 
 def start_tailored(db: Session, user: User, body: StartIn) -> dict:
-    _, resume, cv_text, cv_skills = candidate_cv(db, user)
+    profile, resume, cv_text, cv_skills = candidate_cv(db, user)
     goal = career.plan(resume) if not body.job_id else None
     if body.job_id:
         job = visible_job(db, user, body.job_id)
@@ -290,11 +304,19 @@ def start_tailored(db: Session, user: User, body: StartIn) -> dict:
     focus = [s for x in pl["subjects"] for s in (([t for t in x["jd"] if t in x["resume"]] or x["jd"]) if job else x["resume"])]
     if goal:
         focus = [goal["target"], goal["role"], goal["background"], goal["focus"], *goal["keywords"]]
-    gen = fit.llm_questions(title, jd_text, cv_text, list(dict.fromkeys(focus)), int(QUESTIONS_PER_TEST * LLM_SHARE))
+    size = QUESTIONS_PER_TEST if job else int(settings.RESUME_QUESTIONS)
+    difficulty = experience.profile(profile, resume) if not job else None
+    if difficulty:
+        if goal and goal["background"] == goal["target"] and difficulty["years"] >= 1:
+            jd_text = jd_text.replace(goal["level"], difficulty["difficulty"], 1)
+        jd_text = experience.prompt(difficulty, goal) + jd_text
+    gen = fit.llm_questions(title, jd_text, cv_text, list(dict.fromkeys(focus)), int(size * LLM_SHARE))
     if goal:
         scenarios = career.scenarios(goal)
         # Reserve domain-specific cases even if a generated batch is available.
         count = 10 if goal["target"] == "AI" else 5
+        if goal["background"] == goal["target"] and difficulty["years"] >= 3:
+            count = 0
         if goal["level"] == "Beginner":
             scenarios = [q for q in scenarios if "leak the answer" not in q["text"] and "Recall" not in q["options"]]
         elif goal["level"] == "Advanced":
@@ -303,22 +325,36 @@ def start_tailored(db: Session, user: User, body: StartIn) -> dict:
         if goal["target"] == "AI":
             fixed = 5 if goal["background"] in ("Accounts", "Digital Marketing") else 1
         gen = gen[:3]
-        count = min(count, len(scenarios), QUESTIONS_PER_TEST - len(gen) - len(goal["subjects"]))
+        count = min(count, len(scenarios), max(0, size - len(gen) - 1))
+        fixed = min(count, fixed)
         pool = scenarios[fixed:]
         random.shuffle(pool)
         pool.sort(key=lambda q: q["priority"], reverse=True)
         gen += scenarios[:fixed] + pool[:count-fixed]
-    alloc = fit.allocate(pl["subjects"], QUESTIONS_PER_TEST - len(gen))
+    alloc = fit.allocate(pl["subjects"], size - len(gen))
     if goal:
         # Keep every selected subject represented, even when only a few slots remain.
-        alloc = {s["id"]: 1 for s in goal["subjects"]}
-        while sum(alloc.values()) < QUESTIONS_PER_TEST - len(gen):
+        alloc = {s["id"]: 1 for s in goal["subjects"][:size-len(gen)]}
+        while sum(alloc.values()) < size - len(gen):
             sid = max(goal["subjects"], key=lambda s: s["weight"] / alloc[s["id"]])["id"]
             alloc[sid] += 1
     seen = seen_counts(db, user)
-    ids = [q for sid, n in alloc.items() for q in pick(sid, n, seen)]
+    ids = []
+    for sid, n in alloc.items():
+        if difficulty and difficulty["years"] >= 1:
+            cases = experience.cases(sid, n, difficulty, cv_text, seen)
+            gen.extend(cases)
+            n -= len(cases)
+            if n:
+                ids.extend(experience.ranked(sid, n, cv_text, seen, difficulty))
+        else:
+            ids.extend(pick(sid, n, seen))
+
     items = [{"q": q, "order": random.sample(range(4), 4)} for q in ids]
     items += [{"q": g["id"], "order": random.sample(range(4), 4), "data": g} for g in gen]
+    if not job:
+        for item in items:
+            item["per_question"] = True
     return create(db, user, role, subject, items, job.id if job else None, label)
 
 
@@ -353,7 +389,8 @@ def get_attempt(attempt_id: int, user: User = Depends(cand), db: Session = Depen
         picked = answers.get(it["q"])
         qs.append({"id": q["id"], "text": q["text"], "options": [q["options"][i] for i in it["order"]],
                    "selected": it["order"].index(picked) if picked is not None else None})
-    left = max(0, int((a.expires_at - datetime.utcnow()).total_seconds()))
+    _, left = clock(a)
+    out["per_question"] = timed(a)
     return {**out, "violations": a.violations or 0, "max_violations": MAX_VIOLATIONS, "questions": qs, "seconds_left": left, "minutes": len(a.items) * SECONDS_PER_QUESTION // 60}
 
 
@@ -363,7 +400,11 @@ class AnswersIn(BaseModel):
 
 
 def save(a: AssessmentAttempt, shown: Dict[str, int | None]):
-    order = {it["q"]: it["order"] for it in a.items}
+    items = a.items
+    if timed(a):
+        index, _ = clock(a)
+        items = items[index:index+1]
+    order = {it["q"]: it["order"] for it in items}
     answers = dict(a.answers or {})  # new dict so SQLAlchemy sees the change
     for qid, idx in shown.items():
         if qid not in order:
@@ -373,6 +414,24 @@ def save(a: AssessmentAttempt, shown: Dict[str, int | None]):
         elif 0 <= idx < 4:
             answers[qid] = order[qid][idx]
     a.answers = answers
+
+
+class AdvanceIn(AnswersIn):
+    index: int = Field(ge=0)
+
+
+@router.post("/{attempt_id}/advance")
+def advance(attempt_id: int, body: AdvanceIn, user: User = Depends(cand), db: Session = Depends(get_db)):
+    a = mine(db, user, attempt_id)
+    if a.status != "in_progress" or not timed(a):
+        raise HTTPException(409, "Test unavailable")
+    index, left = clock(a)
+    if body.index == index and index < len(a.items) - 1:
+        save(a, body.answers)
+        left = (len(a.items) - index - 1) * SECONDS_PER_QUESTION
+        a.expires_at = datetime.utcnow() + timedelta(seconds=left)
+        db.commit()
+    return {"seconds_left": left}
 
 
 @router.post("/{attempt_id}/violation")

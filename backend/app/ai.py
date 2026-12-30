@@ -84,15 +84,22 @@ def extract_text(ext: str, data: bytes) -> str:
 
 
 # ---------- LLM helper ----------
+def provider():
+    if settings.AI_PROVIDER == "gemini":
+        return settings.GEMINI_API_KEY, settings.GEMINI_MODEL, "https://generativelanguage.googleapis.com/v1beta/openai/"
+    return settings.OPENAI_API_KEY, settings.OPENAI_MODEL, settings.OPENAI_BASE_URL or None
+
+
 def _llm_json(system: str, user: str) -> Optional[dict]:
-    if not settings.OPENAI_API_KEY:
+    key, model, url = provider()
+    if not key:
         return None
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=30)
+        client = OpenAI(api_key=key, base_url=url, timeout=30)
         r = client.chat.completions.create(
-            model=settings.OPENAI_MODEL,
+            model=model,
             response_format={"type": "json_object"},
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         )

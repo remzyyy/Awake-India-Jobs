@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core import get_db, require_role, settings
+from app.core import hash_password, get_db, require_role, settings
+from app.routers.auth import EmailModel
 from app.models import Application, AuditLog, Company, EmailOutbox, Job, SupportTicket, User
 from app.services import audit, fan_out_job_alerts, job_dict, notify
 
@@ -73,6 +74,50 @@ def set_payment_config(body: PaymentConfigIn, admin: User = Depends(adm), db: Se
     audit(db, admin, "update_payment_config", "setting", None, {"fields": sorted(changes), "key_id": settings.RAZORPAY_KEY_ID})  # never log secrets
     db.commit()
     return _payment_config(db)
+
+
+class CompanyLogin(EmailModel):
+    company_name: str = Field(min_length=1, max_length=150)
+    owner_name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=8, max_length=72)
+    website: str = Field("", max_length=250)
+    industry: str = Field("", max_length=100)
+    location: str = Field("", max_length=120)
+
+
+@router.post("/company-accounts")
+def create_company_login(body: CompanyLogin, admin: User = Depends(adm), db: Session = Depends(get_db)):
+    from sqlalchemy.exc import IntegrityError
+    from app.routers.auth import _norm_name
+    name = " ".join(body.company_name.split())
+    if not _norm_name(name) or not body.owner_name.strip() or len(body.password.encode()) > 72 or not body.password.strip():
+        raise HTTPException(422, "Check company, owner and password.")
+    if db.query(User).filter_by(email=body.email).first():
+        raise HTTPException(409, "This email already has an account.")
+    if any(_norm_name(name) in {_norm_name(existing), *(_norm_name(a) for a in (aliases or "").split(","))}
+           for existing, aliases in db.query(Company.name, Company.aliases)):
+        raise HTTPException(409, "This company already exists. Use the existing company registration flow.")
+    user = User(name=body.owner_name.strip(), email=body.email, password_hash=hash_password(body.password),
+                role="recruiter", otp_after_logout=True)
+    try:
+        db.add(user)
+        db.flush()
+        co = Company(owner_id=user.id, name=name, website=body.website, industry=body.industry,
+                     location=body.location, status="approved")
+        db.add(co)
+        db.flush()
+        audit(db, admin, "create_company_login", "company", co.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Account already exists.")
+    return {"id": co.id, "name": name}
+
+
+@router.get("/companies/{cid}/jobs")
+def company_jobs(cid: int, admin: User = Depends(adm), db: Session = Depends(get_db)):
+    rows = db.query(Job).filter(Job.company_id == cid, Job.status != "removed").order_by(Job.id.desc())
+    return [job_dict(j) for j in rows]
 
 
 @router.get("/companies")
@@ -295,3 +340,86 @@ def run_all_sources(admin: User = Depends(adm), db: Session = Depends(get_db)):
     from app.job_import import run_all
 
     return run_all(db)
+
+# Credential values are write-only. Admin checks never send mail or WhatsApp messages.
+def integration_status():
+    from app.runtime_settings import INTEGRATIONS, PRIVATE
+    from app.ai import provider
+    return {"values": {k: getattr(settings, k) for k in INTEGRATIONS if k not in PRIVATE},
+            "configured": {k: bool(getattr(settings, k)) for k in PRIVATE},
+            "ai_ready": bool(provider()[0]), "smtp_ready": bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD),
+            "whatsapp_ready": bool(settings.WHATSAPP_PHONE_ID and settings.WHATSAPP_TOKEN)}
+
+
+@router.get("/config")
+def config(admin: User = Depends(adm)):
+    return integration_status()
+
+
+@router.put("/config")
+def update_config(body: dict, admin: User = Depends(adm), db: Session = Depends(get_db)):
+    import re
+    from app.runtime_settings import INTEGRATIONS, save_integrations, _env_values
+    from app.routers.auth import EMAIL_RE
+    changes = {}
+    for key, value in body.items():
+        if key not in INTEGRATIONS or not isinstance(value, str) or not value.isprintable() or len(value) > 4096:
+            raise HTTPException(422, "Invalid configuration field.")
+        value = value.strip()
+        if not value:
+            continue
+        if key == "RESUME_QUESTIONS" and value not in ("5","10","15","20","25","30"):
+            raise HTTPException(422, "Choose 5 to 30 questions in steps of five.")
+        if key == "AI_PROVIDER" and value not in ("gemini", "gpt"):
+            raise HTTPException(422, "Select GPT or Gemini.")
+        if key == "SMTP_HOST" and value not in ("smtp.hostinger.com", _env_values[key]):
+            raise HTTPException(422, "Use Hostinger or the SMTP host configured on the server.")
+        if key == "SMTP_PORT" and value not in ("465", "587"):
+            raise HTTPException(422, "Choose SMTP port 465 or 587.")
+        if key in ("MAIL_FROM", "SUPPORT_EMAIL") and not EMAIL_RE.fullmatch(value):
+            raise HTTPException(422, "Invalid sender or support email.")
+        if key == "WHATSAPP_PHONE_ID" and not re.fullmatch("[0-9]{5,25}", value):
+            raise HTTPException(422, "Invalid WhatsApp phone number ID.")
+        if key.endswith("_MODEL") and not re.fullmatch("[a-zA-Z0-9._:/-]{1,120}", value):
+            raise HTTPException(422, "Invalid model name.")
+        changes[key] = value
+    if changes.get("SMTP_HOST", settings.SMTP_HOST) != settings.SMTP_HOST and not changes.get("SMTP_PASSWORD"):
+        raise HTTPException(422, "Enter the password for the new SMTP server.")
+    audit(db, admin, "update_config", "setting", None, {"fields":sorted(changes)})
+    save_integrations(db, changes)
+    return integration_status()
+
+
+@router.post("/config/test-email")
+def check_smtp(admin: User = Depends(adm)):
+    import smtplib
+    import ssl
+    if not integration_status()["smtp_ready"]:
+        raise HTTPException(422, "Save SMTP settings first.")
+    try:
+        ctx = ssl.create_default_context()
+        host, port = settings.SMTP_HOST, settings.SMTP_PORT
+        client = smtplib.SMTP_SSL(host, port, timeout=8, context=ctx) if port == 465 else smtplib.SMTP(host, port, timeout=8)
+        with client:
+            if port != 465:
+                client.starttls(context=ctx)
+            client.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+    except (OSError, smtplib.SMTPException):
+        raise HTTPException(502, "SMTP connection or login failed.")
+    return {"message":"SMTP login successful. No email sent."}
+
+
+@router.post("/config/test-whatsapp")
+def check_whatsapp(admin: User = Depends(adm)):
+    import httpx
+    if not integration_status()["whatsapp_ready"] or not settings.WHATSAPP_PHONE_ID.isdigit():
+        raise HTTPException(422, "Save WhatsApp credentials first.")
+    try:
+        r = httpx.get("https://graph.facebook.com/v24.0/" + settings.WHATSAPP_PHONE_ID,
+                      headers={"Authorization":"Bearer " + settings.WHATSAPP_TOKEN}, params={"fields":"id"}, timeout=8)
+        r.raise_for_status()
+        if r.json().get("id") != settings.WHATSAPP_PHONE_ID:
+            raise ValueError
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "WhatsApp sender verification failed.")
+    return {"message":"WhatsApp sender verified. No message sent."}

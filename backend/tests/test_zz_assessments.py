@@ -193,6 +193,9 @@ def test_resume_assessment_and_llm_questions(c, monkeypatch):  # noqa: F811
     answers = {}
     for q in a["questions"]:
         answers[q["id"]] = q["options"].index("HAVING") if q["id"].startswith("gen-") else shown_answers({"questions": [q]})[q["id"]]
+    for index in range(14):
+        step = c.post(f"/api/assessments/{aid}/advance", headers=h, json={"index": index, "answers": answers})
+        assert step.status_code == 200
     assert c.post(f"/api/assessments/{aid}/submit", headers=h, json={"answers": answers}).json()["percent"] == 100
     res = c.get(f"/api/assessments/{aid}/result", headers=h).json()
     assert any(t["topic"] == "SQL" and t["total"] == 5 for t in res["topics"]) and res["role_name"] == "Based on your resume"
@@ -239,3 +242,35 @@ def test_career_goal_assessment(c, monkeypatch):
         assert c.post(root+"/submit", headers=h, json={"answers":{}}).status_code == 200
         result = c.get(root+"/result", headers=h).json()
         assert len(result["review"]) == 15 and field + " with AI" in result["role_name"]
+
+
+def test_resume_experience_and_clock(c, monkeypatch):
+    from app.core import settings
+    from app import ai
+    monkeypatch.setattr(ai, "_llm_json", lambda *args: None)
+    monkeypatch.setattr(settings, "RESUME_QUESTIONS", "5")
+    h = new_candidate(c, "marketing-timer@example.com", complete=False)
+    assert c.put("/api/candidate/profile", headers=h, json={
+        "experience_years": 5, "headline": "Digital Marketing", "skills": ["seo", "digital marketing"]
+    }).status_code == 200
+    info = c.get("/api/assessments/for-me", headers=h).json()["resume_test"]
+    assert info["difficulty"] == "Advanced" and info["count"] == 5
+    aid = c.post("/api/assessments/start", headers=h, json={"mode":"resume"}).json()["id"]
+    url = f"/api/assessments/{aid}"
+    a = c.get(url, headers=h).json()
+    assert a["per_question"] and 298 <= a["seconds_left"] <= 300
+    qs = a["questions"]
+    assert len(qs) == 5 and all(q["id"].startswith("dm-case-") for q in qs)
+    step = {"index":0, "answers":{q["id"]:1 for q in qs}}
+    assert c.post(url+"/advance", headers=h, json=step).json()["seconds_left"] == 240
+    assert c.post(url+"/advance", headers=h, json=step).json()["seconds_left"] > 238
+    with SessionLocal() as db:
+        attempt = db.get(AssessmentAttempt, aid)
+        attempt.expires_at -= timedelta(seconds=61)
+        db.commit()
+    c.put(url+"/answers", headers=h, json={"answers":{q["id"]:2 for q in qs}})
+    assert [q["selected"] for q in c.get(url, headers=h).json()["questions"]] == [1,None,2,None,None]
+    with SessionLocal() as db:
+        db.get(AssessmentAttempt, aid).expires_at = datetime.utcnow() - timedelta(seconds=1)
+        db.commit()
+    assert c.get(url, headers=h).json()["timed_out"]

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, useAuth } from '../api'
+import './recruiter.css'
 import InfoFooter from './InfoFooter'
 import ThemeToggle from './ThemeToggle'
 import { Avatar, Skeleton } from './ui'
@@ -17,7 +18,7 @@ const LINKS = {
 const MENU = {
   candidate: [['/profile', 'Profile'], ['/resume-builder', 'Resume builder & ATS'], ['/assessments', 'Skill assessments'], ['/mock-interview', 'AI mock interview'], ['/applications', 'My applications'], ['/interviews', 'Interviews'], ['/roadmap', 'Career roadmap'], ['/saved', 'Saved jobs'], ['/alerts', 'Job alerts'], ['/settings', 'Settings & privacy'], ['/help', 'Help']],
   recruiter: [['/recruiter/company', 'Company profile'], ['/settings', 'Settings'], ['/help', 'Help']],
-  admin: [['/admin', 'Admin panel'], ['/admin?tab=Support', 'Support queries'], ['/settings', 'Settings']],
+  admin: [['/admin', 'Admin panel'], ['/admin?tab=Support', 'Support queries'], ['/admin?tab=Config', 'Config'], ['/settings', 'Settings']],
 }
 
 const I = (d) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
@@ -74,16 +75,24 @@ const SIDE = {
     { label: 'Account', icon: '/settings', items: [['/profile', 'Profile'], ['/settings', 'Settings & privacy'], ['/help', 'Help']] },
   ],
   recruiter: [
-    'Hiring',
-    { label: 'Hiring', icon: '/recruiter/company', items: [['/recruiter/jobs', 'My jobs'], ['/recruiter/candidates', 'Find talent'], ['/recruiter/interviews', 'Interviews'], ['/recruiter/analytics', 'Analytics']] },
-    ['/messages', 'Messages', '/messages', 'msg'],
-    ['/notifications', 'Notifications', '/notifications', 'notif'],
+    'Main',
+    ['/recruiter/dashboard','Dashboard','/'],
+    ['/recruiter/candidates','Find talent','/jobs'],
+    {label:'Hiring',icon:'/applications',items:[
+      ['/recruiter/jobs','Jobs'],['/recruiter/applications','Applications'],
+      ['/recruiter/shortlists','Shortlists'],['/recruiter/searches','Saved searches'],
+      ['/recruiter/interviews','Interviews'],['/placements','Placement tracker']
+    ]},
+    ['/messages','Messages','/messages','msg'],
+    ['/notifications','Notifications','/notifications','notif'],
+    ['/recruiter/analytics','Reports','/salaries'],
     'Account',
-    { label: 'Account', icon: '/settings', items: [['/recruiter/company', 'Company profile'], ['/settings', 'Settings'], ['/help', 'Help']] },
+    {label:'Company',icon:'/recruiter/company',items:[['/recruiter/company','Company profile'],['/recruiter/team','Team']]},
+    ['/settings','Settings','/settings'],['/help','Help','/help'],
   ],
   admin: [
     'Manage',
-    { label: 'Admin', icon: '/admin', items: [['/admin', 'Admin panel'], ['/admin?tab=Support', 'Support queries']] },
+    { label: 'Admin', icon: '/admin', items: [['/admin', 'Admin panel'], ['/admin?tab=Support', 'Support queries'], ['/admin?tab=Config', 'Config']] },
     { label: 'Browse', icon: '/jobs', items: [['/jobs', 'Jobs'], ['/companies', 'Companies']] },
     ['/notifications', 'Notifications', '/notifications', 'notif'],
     'Account',
@@ -118,12 +127,12 @@ function Sidebar({ user, collapsed, onToggle, onExpand, onSignOut, badges }) {
       </button>
       {!collapsed && (
         <div className="sb-me">
-          <Link to="/profile" className="sb-me-av" aria-label="Edit profile photo">
+          <Link to={user.role === 'recruiter' ? '/recruiter/company' : '/profile'} className="sb-me-av" aria-label={user.role === 'recruiter' ? 'View company profile' : 'Edit profile photo'}>
             <Avatar name={user.name || user.email} src={user.photo_url} size={72} />
             <span className="sb-me-cam" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg></span>
           </Link>
           <strong className="sb-me-name">{user.name || user.email}</strong>
-          <div className="sb-me-row"><Link to="/profile">View profile</Link><span className="sb-me-pill">{user.role}</span></div>
+          <div className="sb-me-row"><Link to={user.role === 'recruiter' ? '/recruiter/company' : '/profile'}>View profile</Link><span className="sb-me-pill">{user.role}</span></div>
         </div>
       )}
       {!collapsed && (
@@ -173,7 +182,7 @@ function Sidebar({ user, collapsed, onToggle, onExpand, onSignOut, badges }) {
       </nav>
       )}
       <div className="sb-user">
-        <Link to="/profile" className="sb-user-card" data-tip={user.name || user.email}>
+        <Link to={user.role === 'recruiter' ? '/recruiter/company' : '/profile'} className="sb-user-card" data-tip={user.name || user.email}>
           <Avatar name={user.name || user.email} src={user.photo_url} size={34} />
           <span className="sb-user-text"><strong>{user.name || user.email}</strong><small>{user.role}</small></span>
         </Link>
@@ -222,6 +231,8 @@ const morePages = [
 const guestPages = [['/employers','Employers / Post Job'], ['/salaries','Salary guide'], ['/help','Help & support'], ['/help/contact','Contact us'], ['/privacy','Privacy'], ['/terms','Terms']]
 const accountPages = [['/login','Sign in'], ['/register','Register'], ['/employers/sign-in','Employer login']]
 const recruiterPages = [
+  ['/recruiter/dashboard','Dashboard'], ['/recruiter/applications','Applications'],
+  ['/recruiter/shortlists','Shortlists'], ['/recruiter/searches','Saved searches'], ['/recruiter/team','Team'],
   ['/recruiter/jobs','My jobs'], ['/recruiter/candidates','Find talent'],
   ['/recruiter/interviews','Interviews'], ['/placements','Placement tracker'],
   ['/recruiter/analytics','Analytics'], ['/recruiter/company','Company profile'],
@@ -366,7 +377,7 @@ export default function Layout() {
       </header>
       <div className={SIDEBAR && user ? `shell has-sidebar ${sbCollapsed ? 'sb-collapsed' : ''}` : 'shell'}>
         {SIDEBAR && user && <Sidebar user={user} collapsed={sbCollapsed} onToggle={() => setSbCollapsed((c) => !c)} onExpand={() => setSbCollapsed(false)} onSignOut={logout} badges={{ msg: msgUnread, notif: unread }} />}
-        <main id="main" className="container"><Suspense fallback={<Skeleton />}><Outlet /></Suspense></main>
+        <main id="main" className={recruiter && /^\/recruiter\/(candidates|dashboard|applications|searches|shortlists|team)\/?$/.test(loc.pathname) ? 'container rp' : 'container'}><Suspense fallback={<Skeleton />}><Outlet /></Suspense></main>
       </div>
       {['/', '/companies', '/salaries', '/countries', '/terms', '/privacy', '/accessibility'].includes(loc.pathname) ? <InfoFooter /> : <footer className="site-foot">
         <span>&copy; {new Date().getFullYear()} Awake India Jobs</span> - <Link to="/terms">Terms</Link> - <Link to="/privacy">Privacy</Link> - <Link to="/accessibility">Accessibility at Awake India</Link> - <Link to="/help">Help Center</Link>

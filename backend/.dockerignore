@@ -8,3 +8,5 @@ __pycache__
 uploads
 tests
 .env
+voice/.env
+voice/node_modules

@@ -146,6 +146,8 @@ createRoot(document.getElementById('root')).render(
             <Route path="/recruiter/jobs/:id/billing" element={g(R, <Billing />)} />
             <Route path="/recruiter/jobs/:id/edit" element={g(R, <JobWizard />)} />
             <Route path="/recruiter/jobs/:id/pipeline" element={g(R, <Pipeline />)} />
+            {['dashboard','team','applications','shortlists','searches'].map(view =>
+              <Route key={view} path={'/recruiter/'+view} element={g(R,<Candidates key={view} view={view}/>)} />)}
             <Route path="/recruiter/candidates" element={g(R, <Candidates />)} />
             <Route path="/recruiter/analytics" element={g(R, <Analytics />)} />
             <Route path="/recruiter/company" element={g(R, <Company />)} />

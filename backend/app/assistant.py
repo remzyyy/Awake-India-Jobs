@@ -9,6 +9,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from app import ai, insights
+from app.ai import provider
 from app.core import settings
 from app.models import Application, Company, Resume, User
 
@@ -620,12 +621,13 @@ def answer(db: Session, user: Optional[User], message: str, history: list, ctx: 
 
 
 def _llm_chat(text: str, history: list, hi: bool, user) -> Optional[str]:
-    if not settings.OPENAI_API_KEY:
+    if not provider()[0]:
         return None
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.OPENAI_API_KEY, base_url=settings.OPENAI_BASE_URL or None, timeout=25)
+        key, model, url = provider()
+        client = OpenAI(api_key=key, base_url=url, timeout=25)
         system = ("You are 'Ask AI', the assistant of Awake India Jobs, an Indian job board. Answer ANY question the user asks (general knowledge, study, tech, health basics, "
                   "daily life, careers, resumes, interviews, salaries, using a job portal) clearly and correctly. "
                   "Language: reply in the language the user wrote. If they wrote Hindi in Devanagari script, reply in Devanagari Hindi. If they wrote Hindi in English letters (Hinglish), reply in Hinglish. "
@@ -636,7 +638,7 @@ def _llm_chat(text: str, history: list, hi: bool, user) -> Optional[str]:
         for h in history[-8:]:
             msgs.append({"role": "assistant" if h["role"] == "bot" else "user", "content": h["text"][:500]})
         msgs.append({"role": "user", "content": text})
-        r = client.chat.completions.create(model=settings.OPENAI_MODEL, messages=msgs, max_tokens=500)
+        r = client.chat.completions.create(model=model, messages=msgs, max_tokens=500)
         return (r.choices[0].message.content or "").strip() or None
     except Exception:
         return None
@@ -651,7 +653,7 @@ def _fallback(db, user, text, history, hi, out) -> dict:
     if wiki:
         out.update({"reply": wiki, "source": "wikipedia", "suggestions": SUGGEST_DEFAULT[:3]})
         return out
-    if not settings.OPENAI_API_KEY:
+    if not provider()[0]:
         out["reply"] = T(hi, "I can answer general questions too, but that needs the AI key to be set up on the server (OPENAI_API_KEY in backend/.env). Until then I can search jobs, look up companies and salaries, check your profile and answer career and how-to questions.\n\nTry one of these:",
                          "Main general sawalon ke jawab bhi de sakta hoon, lekin uske liye server par AI key (backend/.env mein OPENAI_API_KEY) lagani hogi. Tab tak main jobs, companies, salary, profile aur career/how-to sawalon mein madad kar sakta hoon.\n\nIn mein se koi try karo:")
         out["suggestions"] = SUGGEST_DEFAULT

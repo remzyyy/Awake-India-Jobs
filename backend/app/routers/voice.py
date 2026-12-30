@@ -28,7 +28,8 @@ def bridge():
             return settings.VOICE_SERVER_URL, settings.VOICE_BRIDGE_TOKEN
         return "", ""
     env = Path(__file__).resolve().parents[2] / "voice" / ".env"
-    return "ws://127.0.0.1:8120/media-stream", dotenv_values(env, interpolate=False).get("VOICE_BRIDGE_TOKEN")
+    token = settings.VOICE_BRIDGE_TOKEN or dotenv_values(env, interpolate=False).get("VOICE_BRIDGE_TOKEN")
+    return "ws://127.0.0.1:8120/media-stream", token
 
 
 @router.websocket("/live")

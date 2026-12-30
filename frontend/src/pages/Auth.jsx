@@ -4,7 +4,7 @@ import { api, useAuth } from '../api'
 import { Field, PasswordInput } from '../components/ui'
 import { loginWithPasskey, passkeySupported } from '../passkey'
 
-const HOME = { candidate: '/recommended', recruiter: '/recruiter/jobs', admin: '/admin' }
+const HOME = { candidate: '/recommended', recruiter: '/recruiter/candidates', admin: '/admin' }
 
 export function Login({ employer = false, jobSeeker = false, postJob = false, initialEmail = '', inDialog = false }) {
   const { signIn, user } = useAuth()
