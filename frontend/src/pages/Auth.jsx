@@ -71,15 +71,6 @@ export function Login({ employer = false, jobSeeker = false, postJob = false, in
     <div className={inDialog || jobSeeker ? undefined : 'card'} style={inDialog || jobSeeker ? undefined : { maxWidth: 440, margin: '30px auto' }}>
       {inDialog ? <h2 id="employer-dialog-title">Sign in to post a job</h2> : <h1>{employer ? 'Employer sign in' : jobSeeker ? 'Sign in to your job seeker account' : 'Welcome back'}</h1>}
       {employer && <p className="muted">Sign in to your Awake India Jobs employer account.</p>}
-      {!employer && !inDialog && <p>Hiring candidates? <Link to="/employers/sign-in">Recruiter login</Link></p>}
-      {employer && !inDialog && !sent && ['localhost','127.0.0.1'].includes(window.location.hostname) &&
-        <div className="card" style={{marginBottom:16}}>
-          <strong>Recruiter demo</strong>
-          <p className="small muted">For a fresh local setup, use the recruiter account listed in the README. For your own company, enter your registered email below.</p>
-          <button type="button" className="btn secondary sm" disabled={busy} onClick={()=>{
-            setMode('password'); setErr(''); setF({email:'recruiter@awake.in',password:'',code:''})
-          }}>Use demo email</button>
-        </div>}
       <div className="tabs" role="tablist"><button type="button" role="tab" className={mode === 'password' ? 'on' : ''} onClick={() => { setMode('password'); setSent(null) }}>Password</button><button type="button" role="tab" className={mode === 'otp' ? 'on' : ''} onClick={() => { setMode('otp'); setSent(null) }}>Email OTP</button></div>
       {loc.state?.notice && !sent && <div className="alert ok">{loc.state.notice}</div>}
       <form onSubmit={submit}>

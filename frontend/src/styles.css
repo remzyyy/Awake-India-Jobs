@@ -788,7 +788,7 @@ footer.info-foot { text-align: left; color: var(--text); padding: 0; font-size: 
 .sb-so-text { display: none; }
 .sidebar:not(.is-collapsed) .sb-so-text { display: inline; }
 
-.guest-logins, .candidate-tabs, .candidate-tools, .candidate-sheet:not([open]) { display:none }
+.candidate-tabs, .candidate-tools, .candidate-sheet:not([open]) { display:none }
 @media (max-width:899px) {
   body:has(.candidate-tabs) { --tabs-h:calc(68px + env(safe-area-inset-bottom,0px)); padding-bottom:calc(var(--tabs-h) + 20px) }
   html:has(.candidate-tabs) { scroll-padding-bottom:100px }
@@ -797,9 +797,6 @@ footer.info-foot { text-align: left; color: var(--text); padding: 0; font-size: 
   .candidate-header .nav-in { flex-wrap:nowrap; padding:6px 10px; gap:4px; justify-content:space-between }
   .candidate-header .logo { font-size:clamp(14px,4vw,18px); gap:4px; white-space:nowrap }
   .candidate-header .logo img { width:28px }
-  .guest-logins {display:flex; border-top:1px solid var(--border)}
-  .guest-logins a {flex:1;text-align:center;padding:10px 4px;font-size:14px;font-weight:600;color:var(--primary)}
-  .guest-logins a:last-child {background:var(--primary-soft)}
   .candidate-tools { display:flex; align-items:center }
   .candidate-tools .icon-btn, .candidate-sheet .icon-btn { height:44px; width:clamp(38px,11vw,44px); position:relative }
   .candidate-tabs {
