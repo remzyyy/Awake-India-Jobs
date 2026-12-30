@@ -228,8 +228,8 @@ const morePages = [
   ['/placements','Placement tracker'], ['/companies','Companies'], ['/salaries','Salary insights'],
   ['/referrals','Referrals'], ['/settings','Settings & privacy'], ['/help','Help & support']
 ]
-const guestPages = [['/employers','Employers / Post Job'], ['/salaries','Salary guide'], ['/help','Help & support'], ['/help/contact','Contact us'], ['/privacy','Privacy'], ['/terms','Terms']]
-const accountPages = [['/login','Sign in'], ['/register','Register'], ['/employers/sign-in','Employer login']]
+const guestPages = [['/employers/sign-in','Recruiter login'], ['/employers','Employers / Post Job'], ['/salaries','Salary guide'], ['/help','Help & support'], ['/help/contact','Contact us'], ['/privacy','Privacy'], ['/terms','Terms']]
+const accountPages = [['/login','Sign in'], ['/register','Register'], ['/employers/sign-in','Recruiter login']]
 const recruiterPages = [
   ['/recruiter/dashboard','Dashboard'], ['/recruiter/applications','Applications'],
   ['/recruiter/shortlists','Shortlists'], ['/recruiter/searches','Saved searches'], ['/recruiter/team','Team'],
@@ -369,11 +369,16 @@ export default function Layout() {
               <>
                 <Link to="/login" className="btn secondary sm">Sign in</Link>
                 <span className="nav-sep" aria-hidden="true" />
-                <Link to="/employers" className="nav-employer">Employers / Post Job</Link>
+                <Link to="/employers/sign-in" className="btn sm">Recruiter login</Link>
+                <Link to="/employers" className="nav-employer">Post Job</Link>
               </>
             )}
           </div>
         </div>
+        {!user && <div className="guest-logins">
+          <Link to="/login">Candidate login</Link>
+          <Link to="/employers/sign-in">Recruiter login</Link>
+        </div>}
       </header>
       <div className={SIDEBAR && user ? `shell has-sidebar ${sbCollapsed ? 'sb-collapsed' : ''}` : 'shell'}>
         {SIDEBAR && user && <Sidebar user={user} collapsed={sbCollapsed} onToggle={() => setSbCollapsed((c) => !c)} onExpand={() => setSbCollapsed(false)} onSignOut={logout} badges={{ msg: msgUnread, notif: unread }} />}
